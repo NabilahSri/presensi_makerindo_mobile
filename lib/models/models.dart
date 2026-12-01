@@ -23,20 +23,24 @@ class BrandSettings {
 
     return BrandSettings(
       appName: name.isNotEmpty ? name : 'Presensi Makerindo',
-      appSlogan: slogan.isNotEmpty ? slogan : 'Sistem Presensi GPS & Foto Makerindo',
+      appSlogan: slogan.isNotEmpty
+          ? slogan
+          : 'Sistem Presensi GPS & Foto Makerindo',
       logoPath: (logoPath != null && logoPath.isNotEmpty) ? logoPath : null,
       logoUrl: (logoUrl != null && logoUrl.isNotEmpty) ? logoUrl : null,
-      officeName: office.isNotEmpty ? office : 'Kantor PT Makerindo Prima Solusi',
+      officeName: office.isNotEmpty
+          ? office
+          : 'Kantor PT Makerindo Prima Solusi',
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'app_name': appName,
-        'app_slogan': appSlogan,
-        'app_logo_path': logoPath,
-        'app_logo_url': logoUrl,
-        'office_name': officeName,
-      };
+    'app_name': appName,
+    'app_slogan': appSlogan,
+    'app_logo_path': logoPath,
+    'app_logo_url': logoUrl,
+    'office_name': officeName,
+  };
 }
 
 class UiFlags {
@@ -56,15 +60,16 @@ class UiFlags {
       );
     }
     return UiFlags(
-      primaryAttendanceMode: json['primary_attendance_mode']?.toString() ?? 'GPS_PHOTO',
+      primaryAttendanceMode:
+          json['primary_attendance_mode']?.toString() ?? 'GPS_PHOTO',
       showLeaveApprovalMenu: json['show_leave_approval_menu'] == true,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'primary_attendance_mode': primaryAttendanceMode,
-        'show_leave_approval_menu': showLeaveApprovalMenu,
-      };
+    'primary_attendance_mode': primaryAttendanceMode,
+    'show_leave_approval_menu': showLeaveApprovalMenu,
+  };
 }
 
 class UserProfile {
@@ -122,18 +127,30 @@ class UserProfile {
   }
 
   String get initials {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
     if (parts.isEmpty) return 'U';
-    if (parts.length == 1) return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
+    if (parts.length == 1) {
+      return parts.first
+          .substring(0, parts.first.length >= 2 ? 2 : 1)
+          .toUpperCase();
+    }
     return (parts[0][0] + parts[1][0]).toUpperCase();
   }
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     final empType = json['employment_type']?.toString().toUpperCase() ?? 'PKWT';
     final canApprove = json['can_approve_leaves'] == true;
-    final rawRoles = (json['roles'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+    final rawRoles = (json['roles'] as List<dynamic>? ?? [])
+        .map((e) => e.toString())
+        .toList();
     final rawDetails = (json['role_details'] as List<dynamic>? ?? [])
-        .map((e) => (e is Map ? (e['display_name'] ?? e['name']) : e).toString())
+        .map(
+          (e) => (e is Map ? (e['display_name'] ?? e['name']) : e).toString(),
+        )
         .toList();
 
     final photoPath = json['profile_photo_path']?.toString().trim();
@@ -143,30 +160,37 @@ class UserProfile {
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       email: json['email']?.toString() ?? '',
-      profilePhotoPath: (photoPath != null && photoPath.isNotEmpty) ? photoPath : null,
-      profilePhotoUrl: (photoUrl != null && photoUrl.isNotEmpty) ? photoUrl : null,
+      profilePhotoPath: (photoPath != null && photoPath.isNotEmpty)
+          ? photoPath
+          : null,
+      profilePhotoUrl: (photoUrl != null && photoUrl.isNotEmpty)
+          ? photoUrl
+          : null,
       employmentType: empType,
       canApproveLeaves: canApprove,
       isAttendanceRequired: json['is_attendance_required'] != false,
       roles: rawRoles,
       roleDisplayNames: rawDetails.isNotEmpty ? rawDetails : rawRoles,
-      uiFlags: UiFlags.fromJson(json['ui_flags'] as Map<String, dynamic>?, canApprove),
+      uiFlags: UiFlags.fromJson(
+        json['ui_flags'] as Map<String, dynamic>?,
+        canApprove,
+      ),
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'email': email,
-        'profile_photo_path': profilePhotoPath,
-        'profile_photo_url': profilePhotoUrl,
-        'employment_type': employmentType,
-        'can_approve_leaves': canApproveLeaves,
-        'is_attendance_required': isAttendanceRequired,
-        'roles': roles,
-        'role_details': roleDisplayNames.map((d) => {'display_name': d}).toList(),
-        'ui_flags': uiFlags.toJson(),
-      };
+    'id': id,
+    'name': name,
+    'email': email,
+    'profile_photo_path': profilePhotoPath,
+    'profile_photo_url': profilePhotoUrl,
+    'employment_type': employmentType,
+    'can_approve_leaves': canApproveLeaves,
+    'is_attendance_required': isAttendanceRequired,
+    'roles': roles,
+    'role_details': roleDisplayNames.map((d) => {'display_name': d}).toList(),
+    'ui_flags': uiFlags.toJson(),
+  };
 }
 
 class AttendanceRecord {
@@ -177,6 +201,11 @@ class AttendanceRecord {
   final String status;
   final String? method;
   final bool isLate;
+  final int lateMinutes;
+  final int workDurationMinutes;
+  final int targetWorkMinutes;
+  final int shortageMinutes;
+  final int overtimeMinutes;
   final int overtimeHours;
   final double? latitude;
   final double? longitude;
@@ -191,12 +220,26 @@ class AttendanceRecord {
     required this.status,
     this.method,
     required this.isLate,
+    this.lateMinutes = 0,
+    this.workDurationMinutes = 0,
+    this.targetWorkMinutes = 480,
+    this.shortageMinutes = 0,
+    this.overtimeMinutes = 0,
     required this.overtimeHours,
     this.latitude,
     this.longitude,
     this.faceImagePath,
     this.faceImageUrl,
   });
+
+  static String formatMinutes(int minutes) {
+    if (minutes <= 0) return '0m';
+    final hours = minutes ~/ 60;
+    final rem = minutes % 60;
+    if (hours > 0 && rem > 0) return '${hours}j ${rem}m';
+    if (hours > 0) return '${hours}j';
+    return '${rem}m';
+  }
 
   factory AttendanceRecord.fromJson(Map<String, dynamic> json) {
     final rawDate = json['date']?.toString() ?? '';
@@ -208,9 +251,18 @@ class AttendanceRecord {
       status: json['status']?.toString() ?? 'ALPHA',
       method: json['method']?.toString(),
       isLate: json['is_late'] == true,
+      lateMinutes: _toInt(json['late_minutes']),
+      workDurationMinutes: _toInt(json['work_duration_minutes']),
+      targetWorkMinutes: _toInt(json['target_work_minutes']) > 0
+          ? _toInt(json['target_work_minutes'])
+          : 480,
+      shortageMinutes: _toInt(json['shortage_minutes']),
+      overtimeMinutes: _toInt(json['overtime_minutes']),
       overtimeHours: _toInt(json['overtime_hours']),
       latitude: json['latitude'] != null ? _toDouble(json['latitude']) : null,
-      longitude: json['longitude'] != null ? _toDouble(json['longitude']) : null,
+      longitude: json['longitude'] != null
+          ? _toDouble(json['longitude'])
+          : null,
       faceImagePath: json['face_image_path']?.toString(),
       faceImageUrl: json['face_image_url']?.toString(),
     );
@@ -259,7 +311,8 @@ class AttendanceTodayData {
   final bool hasApprovedWfaToday;
   final String? wfaRequestTodayStatus; // APPROVED, PENDING, REJECTED, null
   final bool hasApprovedTugasLuarToday;
-  final String? tugasLuarRequestTodayStatus; // APPROVED, PENDING, REJECTED, null
+  final String?
+  tugasLuarRequestTodayStatus; // APPROVED, PENDING, REJECTED, null
   final bool isOnLeaveToday;
   final String? todayLeaveStatus; // CUTI, SAKIT, IZIN, null
   final String? todayLeaveStartDate;
@@ -277,6 +330,13 @@ class AttendanceTodayData {
   final double officeLatitude;
   final double officeLongitude;
   final int officeRadiusMeters;
+  final int dailyWorkTargetMinutes;
+  final bool wfhEnabled;
+  final int wfhMonthlyQuotaDays;
+  final int wfhMinLeadDays;
+  final int izinMinLeadDays;
+  final int cutiMinLeadDays;
+  final bool sakitAutoApprove;
 
   const AttendanceTodayData({
     required this.date,
@@ -305,18 +365,38 @@ class AttendanceTodayData {
     required this.officeLatitude,
     required this.officeLongitude,
     required this.officeRadiusMeters,
+    this.dailyWorkTargetMinutes = 480,
+    this.wfhEnabled = true,
+    this.wfhMonthlyQuotaDays = 0,
+    this.wfhMinLeadDays = 1,
+    this.izinMinLeadDays = 1,
+    this.cutiMinLeadDays = 7,
+    this.sakitAutoApprove = true,
   });
 
   factory AttendanceTodayData.fromJson(Map<String, dynamic> json) {
     final rawReport = json['daily_report'];
-    final report = rawReport is Map ? Map<String, dynamic>.from(rawReport) : <String, dynamic>{};
+    final report = rawReport is Map
+        ? Map<String, dynamic>.from(rawReport)
+        : <String, dynamic>{};
     final rawOffice = json['office'];
-    final office = rawOffice is Map ? Map<String, dynamic>.from(rawOffice) : <String, dynamic>{};
+    final office = rawOffice is Map
+        ? Map<String, dynamic>.from(rawOffice)
+        : <String, dynamic>{};
+    final rawSchedule = json['work_schedule'];
+    final schedule = rawSchedule is Map
+        ? Map<String, dynamic>.from(rawSchedule)
+        : <String, dynamic>{};
+    final rawPolicy = json['attendance_policy'];
+    final policy = rawPolicy is Map
+        ? Map<String, dynamic>.from(rawPolicy)
+        : <String, dynamic>{};
     final rawAtt = json['attendance'];
     final att = rawAtt is Map ? Map<String, dynamic>.from(rawAtt) : null;
     final rawLeaveDetail = json['today_leave_detail'];
-    final leaveDetail =
-        rawLeaveDetail is Map ? Map<String, dynamic>.from(rawLeaveDetail) : <String, dynamic>{};
+    final leaveDetail = rawLeaveDetail is Map
+        ? Map<String, dynamic>.from(rawLeaveDetail)
+        : <String, dynamic>{};
     final hasCheckedIn = json['has_checked_in'] == true;
     final hasApprovedWfa = json['has_approved_wfa_today'] == true;
     final hasApprovedTugasLuar = json['has_approved_tugas_luar_today'] == true;
@@ -330,7 +410,8 @@ class AttendanceTodayData {
       hasApprovedWfaToday: hasApprovedWfa,
       wfaRequestTodayStatus: json['wfa_request_today_status']?.toString(),
       hasApprovedTugasLuarToday: hasApprovedTugasLuar,
-      tugasLuarRequestTodayStatus: json['tugas_luar_request_today_status']?.toString(),
+      tugasLuarRequestTodayStatus: json['tugas_luar_request_today_status']
+          ?.toString(),
       isOnLeaveToday: json['is_on_leave_today'] == true,
       todayLeaveStatus: json['today_leave_status']?.toString(),
       todayLeaveStartDate: leaveDetail['start_date']?.toString(),
@@ -344,10 +425,28 @@ class AttendanceTodayData {
       dailyReportStatus: report['status']?.toString(),
       morningSubmittedAt: report['morning_submitted_at']?.toString(),
       eveningSubmittedAt: report['evening_submitted_at']?.toString(),
-      officeName: office['name']?.toString() ?? 'Kantor PT Makerindo Prima Solusi',
+      officeName:
+          office['name']?.toString() ?? 'Kantor PT Makerindo Prima Solusi',
       officeLatitude: _toDouble(office['latitude']),
       officeLongitude: _toDouble(office['longitude']),
-      officeRadiusMeters: _toInt(office['radius']) > 0 ? _toInt(office['radius']) : 100,
+      officeRadiusMeters: _toInt(office['radius']) > 0
+          ? _toInt(office['radius'])
+          : 100,
+      dailyWorkTargetMinutes: _toInt(schedule['daily_work_target_minutes']) > 0
+          ? _toInt(schedule['daily_work_target_minutes'])
+          : 480,
+      wfhEnabled: policy['wfh_enabled'] != false,
+      wfhMonthlyQuotaDays: _toInt(policy['wfh_monthly_quota_days']),
+      wfhMinLeadDays: policy.containsKey('wfh_min_lead_days')
+          ? _toInt(policy['wfh_min_lead_days'])
+          : 1,
+      izinMinLeadDays: policy.containsKey('izin_min_lead_days')
+          ? _toInt(policy['izin_min_lead_days'])
+          : 1,
+      cutiMinLeadDays: policy.containsKey('cuti_min_lead_days')
+          ? _toInt(policy['cuti_min_lead_days'])
+          : 7,
+      sakitAutoApprove: policy['sakit_auto_approve'] != false,
     );
   }
 }
@@ -364,7 +463,12 @@ class AttendanceHistoryData {
   final int izin;
   final int alpha;
   final int lateCount;
+  final int totalLateMinutes;
+  final int totalWorkMinutes;
+  final int totalShortageMinutes;
+  final int totalOvertimeMinutes;
   final int totalOvertimeHours;
+  final int targetWorkMinutesPerDay;
   final List<AttendanceRecord> records;
 
   const AttendanceHistoryData({
@@ -379,7 +483,12 @@ class AttendanceHistoryData {
     required this.izin,
     required this.alpha,
     required this.lateCount,
+    this.totalLateMinutes = 0,
+    this.totalWorkMinutes = 0,
+    this.totalShortageMinutes = 0,
+    this.totalOvertimeMinutes = 0,
     required this.totalOvertimeHours,
+    this.targetWorkMinutesPerDay = 480,
     required this.records,
   });
 
@@ -401,7 +510,15 @@ class AttendanceHistoryData {
       izin: _toInt(summary['izin']),
       alpha: _toInt(summary['alpha']),
       lateCount: _toInt(summary['late_count']),
+      totalLateMinutes: _toInt(summary['total_late_minutes']),
+      totalWorkMinutes: _toInt(summary['total_work_minutes']),
+      totalShortageMinutes: _toInt(summary['total_shortage_minutes']),
+      totalOvertimeMinutes: _toInt(summary['total_overtime_minutes']),
       totalOvertimeHours: _toInt(summary['total_overtime_hours']),
+      targetWorkMinutesPerDay:
+          _toInt(summary['target_work_minutes_per_day']) > 0
+          ? _toInt(summary['target_work_minutes_per_day'])
+          : 480,
       records: list,
     );
   }
