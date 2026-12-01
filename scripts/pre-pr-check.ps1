@@ -37,21 +37,27 @@ try {
         Write-Host "[INFO] Tidak ada perubahan file PHP." -ForegroundColor DarkGray
     }
 
-    Write-Host "-> [2/5] Laravel Pint (style check)" -ForegroundColor Cyan
-    npm run lint
-    if ($LASTEXITCODE -ne 0) { throw "Laravel Pint gagal." }
+    $serverDir = Join-Path $repoRoot "apps\server"
+    Push-Location $serverDir
+    try {
+        Write-Host "-> [2/5] Laravel Pint (style check)" -ForegroundColor Cyan
+        php vendor/bin/pint --test
+        if ($LASTEXITCODE -ne 0) { throw "Laravel Pint gagal." }
 
-    Write-Host "-> [3/5] Composer audit (vulnerability check)" -ForegroundColor Cyan
-    composer --working-dir=apps/server audit --locked --no-interaction
-    if ($LASTEXITCODE -ne 0) { throw "Composer audit gagal." }
+        Write-Host "-> [3/5] Composer audit (vulnerability check)" -ForegroundColor Cyan
+        composer audit --locked --no-interaction
+        if ($LASTEXITCODE -ne 0) { throw "Composer audit gagal." }
 
-    Write-Host "-> [4/5] Build frontend (Vite + Tailwind v4)" -ForegroundColor Cyan
-    npm run build
-    if ($LASTEXITCODE -ne 0) { throw "Vite build gagal." }
+        Write-Host "-> [4/5] Build frontend (Vite + Tailwind v4)" -ForegroundColor Cyan
+        npm run build
+        if ($LASTEXITCODE -ne 0) { throw "Vite build gagal." }
 
-    Write-Host "-> [5/5] PHPUnit (test suite)" -ForegroundColor Cyan
-    npm test
-    if ($LASTEXITCODE -ne 0) { throw "PHPUnit test suite gagal." }
+        Write-Host "-> [5/5] PHPUnit (test suite)" -ForegroundColor Cyan
+        php artisan test
+        if ($LASTEXITCODE -ne 0) { throw "PHPUnit test suite gagal." }
+    } finally {
+        Pop-Location
+    }
 
     Write-Host "[OK] Semua quality gate lokal lulus 100%!" -ForegroundColor Green
     Write-Host "Push: git push -u origin $branch  lalu buka PR: gh pr create --base $baseBranch --fill" -ForegroundColor Cyan

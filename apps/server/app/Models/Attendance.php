@@ -19,8 +19,31 @@ class Attendance extends Model
         return [
             'date' => 'date:Y-m-d',
             'is_late' => 'boolean',
+            'late_minutes' => 'integer',
+            'work_duration_minutes' => 'integer',
+            'shortage_minutes' => 'integer',
+            'overtime_minutes' => 'integer',
             'overtime_hours' => 'integer',
         ];
+    }
+
+    public static function formatMinutes(int $minutes): string
+    {
+        if ($minutes <= 0) {
+            return '0m';
+        }
+
+        $hours = intdiv($minutes, 60);
+        $rem = $minutes % 60;
+
+        if ($hours > 0 && $rem > 0) {
+            return "{$hours}j {$rem}m";
+        }
+        if ($hours > 0) {
+            return "{$hours}j";
+        }
+
+        return "{$rem}m";
     }
 
     public function getFaceImageUrlAttribute(): ?string

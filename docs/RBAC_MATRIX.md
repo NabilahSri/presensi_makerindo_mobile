@@ -8,21 +8,22 @@ Dokumen ini mendefinisikan pembagian peran dan penegakan akses berdasarkan `Role
 |---|---|---|---|---|
 | `super_admin` | `false` | Ya (`canAccessWebPortal()`) | Ditolak (HTTP 403 di API login/token) | Administrator penuh Web Portal, user, setting, presensi, laporan, sanksi, & approval |
 | `ceo` | `false` | Ya (`canAccessWebPortal()`) | Ditolak (HTTP 403 di API login/token) | Eksekutif (dashboard eksekutif, lihat laporan & unduh PDF sanksi) |
-| `karyawan` | `true` | Ditolak saat login web *(kecuali rute `/approvals` bila login; `AuthService` memblokir login web)* | Ya (`canAccessMobileApp()`) | Karyawan regular (`KARTAP` / `PKWT`). Jika `can_approve_leaves = true`, dapat menyetujui izin |
+| `karyawan` | `true` | Ya **jika** `can_approve_leaves = true` (`canAccessWebPortal()`), ditolak bila `false` | Ya (`canAccessMobileApp()`) | Karyawan regular (`KARTAP` / `PKWT`). Jika `can_approve_leaves = true`, mendapat akses portal Supervisor (`/supervisor/dashboard`, `/approvals/*`, & laporan read-only `/reports/*`) |
 | `intern` | `true` | Ditolak saat login web | Ya (`canAccessMobileApp()`) | Peserta Magang / PKL |
 
 ## 2. Matriks Akses Rute Web (`apps/server/routes/web.php`)
 
-| Modul / Prefix Rute | Middleware / Guard | `super_admin` | `ceo` | `karyawan` (`can_approve_leaves=true`) | `karyawan` / `intern` |
+| Modul / Prefix Rute | Middleware / Guard | `super_admin` | `ceo` | `karyawan` (`can_approve_leaves=true`) | `karyawan` (`false`) / `intern` |
 |---|---|:---:|:---:|:---:|:---:|
-| `/login` | `guest` | Ya | Ya | Ditolak di `AuthService` | Ditolak di `AuthService` |
-| `/profile` (`GET`, `PUT`) | `auth` | Ya | Ya | *(Tidak bisa login web)* | *(Tidak bisa login web)* |
+| `/login` | `guest` | Ya | Ya | Ya (Supervisor) | Ditolak di `AuthService` |
+| `/profile` (`GET`, `PUT`) | `auth` | Ya | Ya | Ya | *(Tidak bisa login web)* |
 | `/admin/*` (`/admin/dashboard`, `/admin/users`, `/admin/settings`, `/admin/attendances`) | `auth`, `role:super_admin` | Penuh | 403 | 403 | 403 |
 | `/executive/dashboard` | `auth`, `role:ceo` | 403 | Penuh | 403 | 403 |
-| `/approvals/*` | `auth` + `LeaveApprovalController::authorizeApprover()` | Penuh | 403 (kecuali `can_approve_leaves=true`) | Penuh (jika `auth` terpenuhi; self-approval ditolak 403) | 403 |
+| `/supervisor/dashboard` | `auth`, `role:super_admin,ceo,approver` | Penuh | Penuh | Penuh | 403 |
+| `/approvals/*` | `auth` + `LeaveApprovalController::authorizeApprover()` | Penuh | 403 (kecuali `can_approve_leaves=true`) | Penuh (self-approval ditolak 403) | 403 |
 | `/sanctions` & `/sanctions/{id}/pdf` | `auth`, `role:super_admin,ceo` | Baca & PDF | Baca & PDF | 403 | 403 |
 | `/sanctions` mutasi & `/sanctions/rules/*` | `auth`, `role:super_admin` | Penuh | 403 | 403 | 403 |
-| `/reports/*` (GET & export `.xlsx`) | `auth`, `role:super_admin,ceo` | Baca & Export | Baca & Export | 403 | 403 |
+| `/reports/*` (`GET` & export `.xlsx`, termasuk `/reports/late-history`) | `auth`, `role:super_admin,ceo,approver` | Baca & Export | Baca & Export | Baca & Export | 403 |
 | `/reports/daily-tasks` mutasi & `/attendances/location-check-in` | `auth`, `role:super_admin` | Penuh | 403 | 403 | 403 |
 
 ## 3. Matriks Akses REST API Mobile (`routes/api.php` & `routes/web.php`)

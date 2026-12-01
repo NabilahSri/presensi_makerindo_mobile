@@ -187,26 +187,29 @@
                     <thead
                         class="bg-slate-50/75 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                         <tr>
-                            <th class="px-6 py-4">Karyawan & Status</th>
-                            <th class="px-6 py-4">Tanggal Presensi</th>
-                            <th class="px-6 py-4">Jam Masuk</th>
-                            <th class="px-6 py-4">Jam Pulang</th>
-                            <th class="px-6 py-4">Foto Presensi</th>
-                            <th class="px-6 py-4">Status & Metode</th>
-                            <th class="px-6 py-4 text-center">Ketepatan</th>
-                            <th class="px-6 py-4 text-right">Lembur</th>
+                            <th class="pl-6 pr-4 py-3.5 whitespace-nowrap">Karyawan</th>
+                            <th class="px-4 py-3.5 whitespace-nowrap">Tanggal</th>
+                            <th class="px-4 py-3.5 whitespace-nowrap">Masuk / Pulang</th>
+                            <th class="px-4 py-3.5 whitespace-nowrap">Durasi Kerja</th>
+                            <th class="px-4 py-3.5 whitespace-nowrap">Foto</th>
+                            <th class="px-4 py-3.5 whitespace-nowrap">Status &amp; Metode</th>
+                            <th class="px-4 py-3.5 text-center whitespace-nowrap">Ketepatan</th>
+                            <th class="pl-4 pr-6 py-3.5 text-right whitespace-nowrap">Kelebihan</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse($attendances as $att)
+                            @php
+                                $m = $att->computed_metrics ?? ['late_minutes' => 0, 'work_duration_minutes' => 0, 'shortage_minutes' => 0, 'overtime_minutes' => 0, 'overtime_hours' => 0];
+                            @endphp
                             <tr class="hover:bg-slate-50/60 transition">
                                 <!-- Karyawan -->
-                                <td class="px-6 py-4">
+                                <td class="pl-6 pr-4 py-3.5">
                                     <div class="flex items-center gap-3">
-                                        @include('partials.user-avatar', ['user' => $att->user, 'size' => 36, 'shape' => 'rounded-full', 'dark' => true])
+                                        @include('partials.user-avatar', ['user' => $att->user, 'size' => 34, 'shape' => 'rounded-full', 'dark' => true])
                                         <div class="min-w-0">
-                                            <div class="font-bold text-slate-900 text-xs">{{ $att->user->name ?? 'Pengguna Terhapus' }}</div>
-                                            <div class="text-[11px] text-slate-400 font-mono flex items-center gap-2 mt-0.5">
+                                            <div class="font-bold text-slate-900 text-xs whitespace-nowrap">{{ $att->user->name ?? 'Pengguna Terhapus' }}</div>
+                                            <div class="text-[11px] text-slate-400 font-mono flex items-center gap-1.5 mt-0.5 whitespace-nowrap">
                                                 <span>{{ $att->user->email ?? '-' }}</span>
                                                 @if (isset($att->user->employment_type))
                                                     <span
@@ -220,56 +223,64 @@
                                 </td>
 
                                 <!-- Tanggal -->
-                                <td class="px-6 py-4 font-mono text-xs text-slate-700">
-                                    <div>{{ $att->date->translatedFormat('d M Y') }}</div>
+                                <td class="px-4 py-3.5 font-mono text-xs text-slate-700 whitespace-nowrap">
+                                    <div class="font-semibold text-slate-800">{{ $att->date->translatedFormat('d M Y') }}</div>
                                     <div class="text-[11px] text-slate-400">{{ $att->date->translatedFormat('l') }}</div>
                                 </td>
 
-                                <!-- Jam Masuk -->
-                                <td class="px-6 py-4 font-mono text-xs">
-                                    @if ($att->time_in)
-                                        <span class="font-bold text-slate-900">{{ substr($att->time_in, 0, 5) }}</span>
-                                    @else
-                                        <span class="text-slate-300">-</span>
-                                    @endif
+                                <!-- Jam Masuk / Pulang -->
+                                <td class="px-4 py-3.5 font-mono text-xs whitespace-nowrap">
+                                    <div class="flex items-center gap-1.5 font-bold text-slate-900">
+                                        <span>{{ $att->time_in ? substr($att->time_in, 0, 5) : '-' }}</span>
+                                        <span class="text-slate-400 font-normal">&rarr;</span>
+                                        <span>{{ $att->time_out ? substr($att->time_out, 0, 5) : '-' }}</span>
+                                    </div>
+                                    <div class="text-[10px] text-slate-400 mt-0.5">WIB</div>
                                 </td>
 
-                                <!-- Jam Pulang -->
-                                <td class="px-6 py-4 font-mono text-xs">
-                                    @if ($att->time_out)
-                                        <span class="font-bold text-slate-900">{{ substr($att->time_out, 0, 5) }}</span>
+                                <!-- Durasi & Kekurangan Jam Kerja -->
+                                <td class="px-4 py-3.5 font-mono text-xs whitespace-nowrap">
+                                    @if ($m['work_duration_minutes'] > 0)
+                                        <div class="font-bold text-slate-900">{{ \App\Models\Attendance::formatMinutes($m['work_duration_minutes']) }}</div>
+                                        @if ($m['shortage_minutes'] > 0)
+                                            <div class="text-[10px] font-bold text-amber-700 mt-0.5">
+                                                Kurang {{ \App\Models\Attendance::formatMinutes($m['shortage_minutes']) }}
+                                            </div>
+                                        @else
+                                            <div class="text-[10px] font-semibold text-emerald-700 mt-0.5">Target terpenuhi</div>
+                                        @endif
                                     @else
                                         <span class="text-slate-300">-</span>
                                     @endif
                                 </td>
 
                                 <!-- Foto Presensi (Masuk & Pulang, klik untuk zoom) -->
-                                <td class="px-6 py-4 whitespace-nowrap">
+                                <td class="px-4 py-3.5 whitespace-nowrap">
                                     @if ($att->face_image_url || $att->checkout_face_image_url)
                                         @php
                                             $photoDateLabel = \Carbon\Carbon::parse($att->date)->translatedFormat('d M Y');
                                             $empName = $att->user->name ?? 'Karyawan';
                                         @endphp
-                                        <div class="flex flex-col gap-1.5">
+                                        <div class="flex items-center gap-1.5">
                                             @if ($att->face_image_url)
                                                 <button type="button"
                                                     onclick='openAttendancePhotoModal(@json($att->face_image_url), @json($empName . " - Foto Masuk"), @json($photoDateLabel . ($att->time_in ? " • " . substr($att->time_in, 0, 5) . " WIB" : "")))'
-                                                    class="inline-flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-xl bg-emerald-50/70 hover:bg-emerald-100/80 border border-emerald-200 text-[11px] font-bold text-emerald-800 transition cursor-pointer w-fit"
+                                                    class="inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-lg bg-emerald-50/70 hover:bg-emerald-100/80 border border-emerald-200 text-[11px] font-bold text-emerald-800 transition cursor-pointer whitespace-nowrap"
                                                     title="Klik untuk memperbesar foto masuk">
                                                     <img src="{{ $att->face_image_url }}" alt="Foto Masuk"
-                                                        style="width: 26px; height: 26px; object-fit: cover;"
-                                                        class="rounded-lg border border-emerald-200 shrink-0" loading="lazy">
+                                                        style="width: 22px; height: 22px; object-fit: cover;"
+                                                        class="rounded border border-emerald-200 shrink-0" loading="lazy">
                                                     <span>Masuk</span>
                                                 </button>
                                             @endif
                                             @if ($att->checkout_face_image_url)
                                                 <button type="button"
                                                     onclick='openAttendancePhotoModal(@json($att->checkout_face_image_url), @json($empName . " - Foto Pulang"), @json($photoDateLabel . ($att->time_out ? " • " . substr($att->time_out, 0, 5) . " WIB" : "")))'
-                                                    class="inline-flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-xl bg-sky-50/70 hover:bg-sky-100/80 border border-sky-200 text-[11px] font-bold text-sky-800 transition cursor-pointer w-fit"
+                                                    class="inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-lg bg-sky-50/70 hover:bg-sky-100/80 border border-sky-200 text-[11px] font-bold text-sky-800 transition cursor-pointer whitespace-nowrap"
                                                     title="Klik untuk memperbesar foto pulang">
                                                     <img src="{{ $att->checkout_face_image_url }}" alt="Foto Pulang"
-                                                        style="width: 26px; height: 26px; object-fit: cover;"
-                                                        class="rounded-lg border border-sky-200 shrink-0" loading="lazy">
+                                                        style="width: 22px; height: 22px; object-fit: cover;"
+                                                        class="rounded border border-sky-200 shrink-0" loading="lazy">
                                                     <span>Pulang</span>
                                                 </button>
                                             @endif
@@ -280,48 +291,47 @@
                                 </td>
 
                                 <!-- Status & Metode -->
-                                <td class="px-6 py-4">
-                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                <td class="px-4 py-3.5 whitespace-nowrap">
+                                    <div class="flex flex-col items-start gap-1">
                                         @if ($att->status === 'HADIR_ON_SITE')
                                             <span
-                                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                                Hadir Kantor
+                                                class="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                WFO Kantor
                                             </span>
                                         @elseif($att->status === 'WFA')
                                             <span
-                                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
-                                                WFA (Jarak Jauh)
+                                                class="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                                                WFH / WFA
                                             </span>
                                         @elseif($att->status === 'TUGAS_LUAR')
                                             <span
-                                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                class="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                                                 Tugas Luar
                                             </span>
                                         @elseif($att->status === 'CUTI')
                                             <span
-                                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-violet-50 text-violet-700 border border-violet-200">
+                                                class="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-50 text-violet-700 border border-violet-200">
                                                 Cuti
                                             </span>
                                         @elseif($att->status === 'SAKIT')
                                             <span
-                                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                                class="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
                                                 Sakit
                                             </span>
                                         @elseif($att->status === 'IZIN')
                                             <span
-                                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                class="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-cyan-50 text-cyan-700 border border-cyan-200">
                                                 Izin
                                             </span>
                                         @else
                                             <span
-                                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                                class="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
                                                 Alpa
                                             </span>
                                         @endif
 
                                         @if ($att->method)
-                                            <span
-                                                class="text-[10px] font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                                            <span class="text-[10px] font-mono text-slate-400 pl-0.5 whitespace-nowrap">
                                                 {{ $att->method === 'FACIAL_LOCATION' ? 'GPS & Foto' : ($att->method === 'FORM' ? 'Formulir' : $att->method) }}
                                             </span>
                                         @endif
@@ -329,31 +339,36 @@
                                 </td>
 
                                 <!-- Ketepatan Waktu -->
-                                <td class="px-6 py-4 text-center">
+                                <td class="px-4 py-3.5 text-center whitespace-nowrap">
                                     @if ($att->is_late)
                                         <span
-                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                                            Terlambat
+                                            class="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
+                                            <span>Terlambat ({{ $m['late_minutes'] }}m)</span>
                                         </span>
                                     @else
                                         <span
-                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                            Tepat Waktu
+                                            class="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                                            <span>Tepat Waktu</span>
                                         </span>
                                     @endif
                                 </td>
 
-                                <!-- Jam Lembur -->
-                                <td class="px-6 py-4 text-right font-mono text-xs">
-                                    @if ($att->overtime_hours > 0)
+                                <!-- Kelebihan / Lembur -->
+                                <td class="pl-4 pr-6 py-3.5 text-right font-mono text-xs whitespace-nowrap">
+                                    @if ($m['overtime_minutes'] > 0)
                                         <span
-                                            class="font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                                            class="inline-flex items-center whitespace-nowrap font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-200">
+                                            +{{ \App\Models\Attendance::formatMinutes($m['overtime_minutes']) }}
+                                        </span>
+                                    @elseif ($att->overtime_hours > 0)
+                                        <span
+                                            class="inline-flex items-center whitespace-nowrap font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
                                             +{{ $att->overtime_hours }} Jam
                                         </span>
                                     @else
-                                        <span class="text-slate-300">0 Jam</span>
+                                        <span class="text-slate-300">0m</span>
                                     @endif
                                 </td>
                             </tr>

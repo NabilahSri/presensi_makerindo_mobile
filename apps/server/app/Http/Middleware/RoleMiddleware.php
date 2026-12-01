@@ -20,6 +20,9 @@ class RoleMiddleware
         }
 
         foreach ($roles as $role) {
+            if ($role === 'approver' && (bool) $request->user()->can_approve_leaves) {
+                return $next($request);
+            }
             if ($request->user()->hasRole($role)) {
                 return $next($request);
             }

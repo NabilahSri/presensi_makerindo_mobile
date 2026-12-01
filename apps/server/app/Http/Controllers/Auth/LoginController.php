@@ -34,6 +34,8 @@ class LoginController extends Controller
             return redirect()->route('executive.dashboard')->with('success', $message);
         } elseif ($user->hasRole('super_admin')) {
             return redirect()->route('admin.dashboard')->with('success', $message);
+        } elseif ($user->can_approve_leaves) {
+            return redirect()->route('supervisor.dashboard')->with('success', $message);
         }
 
         return redirect()->route('approval.index')->with('success', $message);

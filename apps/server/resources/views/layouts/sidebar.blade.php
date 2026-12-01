@@ -174,26 +174,50 @@
             </a>
         @endif
 
-        @if (auth()->user()->hasRole('super_admin') || auth()->user()->hasRole('ceo'))
+        @if (auth()->user()->isSupervisorApprover())
             <div class="px-3 pt-4 pb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                Pusat Data & Disiplin
+                Portal Atasan
             </div>
 
-            <a href="{{ route('sanctions.index') }}"
-                class="flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all {{ request()->routeIs('sanctions.*') ? 'text-white bg-sky-500/20 border border-sky-400/30 font-semibold shadow-2xs' : 'text-slate-300 hover:text-white hover:bg-slate-800/60 border border-transparent' }}">
+            <a href="{{ route('supervisor.dashboard') }}"
+                class="flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all {{ request()->routeIs('supervisor.*') ? 'text-white bg-sky-500/20 border border-sky-400/30 font-semibold shadow-2xs' : 'text-slate-300 hover:text-white hover:bg-slate-800/60 border border-transparent' }}">
                 <div
-                    class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 {{ request()->routeIs('sanctions.*') ? 'bg-sky-500/30 text-sky-300 border border-sky-400/30' : 'bg-slate-800/70 text-slate-400 border border-slate-700/40' }}">
+                    class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 {{ request()->routeIs('supervisor.*') ? 'bg-sky-500/30 text-sky-300 border border-sky-400/30' : 'bg-slate-800/70 text-slate-400 border border-slate-700/40' }}">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                     </svg>
                 </div>
-                <span class="text-sm">Sanksi & Kedisiplinan</span>
-                @if (request()->routeIs('sanctions.*'))
+                <span class="text-sm">Dasbor Atasan</span>
+                @if (request()->routeIs('supervisor.*'))
                     <div class="ml-auto w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.7)]">
                     </div>
                 @endif
             </a>
+        @endif
+
+        @if (auth()->user()->hasRole('super_admin') || auth()->user()->hasRole('ceo') || auth()->user()->can_approve_leaves)
+            <div class="px-3 pt-4 pb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                Pusat Data &amp; Disiplin
+            </div>
+
+            @if (auth()->user()->hasRole('super_admin') || auth()->user()->hasRole('ceo'))
+                <a href="{{ route('sanctions.index') }}"
+                    class="flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all {{ request()->routeIs('sanctions.*') ? 'text-white bg-sky-500/20 border border-sky-400/30 font-semibold shadow-2xs' : 'text-slate-300 hover:text-white hover:bg-slate-800/60 border border-transparent' }}">
+                    <div
+                        class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 {{ request()->routeIs('sanctions.*') ? 'bg-sky-500/30 text-sky-300 border border-sky-400/30' : 'bg-slate-800/70 text-slate-400 border border-slate-700/40' }}">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                        </svg>
+                    </div>
+                    <span class="text-sm">Sanksi &amp; Kedisiplinan</span>
+                    @if (request()->routeIs('sanctions.*'))
+                        <div class="ml-auto w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.7)]">
+                        </div>
+                    @endif
+                </a>
+            @endif
 
             <!-- Dropdown Menu Laporan -->
             <div class="space-y-1">
@@ -220,18 +244,27 @@
                 <div id="reports-submenu"
                     class="pl-11 pr-2 py-1 space-y-1 {{ request()->routeIs('reports.*') ? '' : 'hidden' }}">
                     <a href="{{ route('reports.attendances') }}"
-                        class="flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all {{ request()->routeIs('reports.attendances') ? 'text-white bg-sky-500/20 font-bold border border-sky-400/30' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }}">
+                        class="flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all {{ request()->routeIs('reports.attendances*') ? 'text-white bg-sky-500/20 font-bold border border-sky-400/30' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }}">
                         <span>Log Presensi</span>
-                        @if (request()->routeIs('reports.attendances'))
+                        @if (request()->routeIs('reports.attendances*'))
+                            <div class="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.7)]">
+                            </div>
+                        @endif
+                    </a>
+
+                    <a href="{{ route('reports.late-history') }}"
+                        class="flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all {{ request()->routeIs('reports.late-history*') ? 'text-white bg-sky-500/20 font-bold border border-sky-400/30' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }}">
+                        <span>Riwayat Keterlambatan</span>
+                        @if (request()->routeIs('reports.late-history*'))
                             <div class="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.7)]">
                             </div>
                         @endif
                     </a>
 
                     <a href="{{ route('reports.leaves') }}"
-                        class="flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all {{ request()->routeIs('reports.leaves') ? 'text-white bg-sky-500/20 font-bold border border-sky-400/30' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }}">
+                        class="flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all {{ request()->routeIs('reports.leaves*') ? 'text-white bg-sky-500/20 font-bold border border-sky-400/30' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }}">
                         <span>Pengajuan</span>
-                        @if (request()->routeIs('reports.leaves'))
+                        @if (request()->routeIs('reports.leaves*'))
                             <div class="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.7)]">
                             </div>
                         @endif

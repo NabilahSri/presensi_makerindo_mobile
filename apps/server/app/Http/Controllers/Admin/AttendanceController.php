@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\User;
 use App\Services\AttendanceService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -175,6 +176,30 @@ class AttendanceController extends Controller
             default => 'FORM',
         };
 
+        $isLate = (bool) ($validated['is_late'] ?? false);
+        $lateMinutes = 0;
+        $workDurationMinutes = 0;
+        $shortageMinutes = 0;
+        $overtimeMinutes = 0;
+        $overtimeHours = (int) ($validated['overtime_hours'] ?? 0);
+
+        if (in_array($validated['status'], ['HADIR_ON_SITE', 'WFA', 'TUGAS_LUAR'], true) && $timeIn) {
+            if (! $request->has('is_late')) {
+                $isLate = $this->attendanceService->isLateAt(Carbon::parse($validated['date'].' '.$timeIn));
+            }
+            $lateMinutes = $isLate ? $this->attendanceService->calculateLateMinutes($timeIn, $validated['date']) : 0;
+
+            if ($timeOut) {
+                $metrics = $this->attendanceService->calculateWorkHoursMetrics($timeIn, $timeOut, $validated['date']);
+                $workDurationMinutes = $metrics['work_duration_minutes'];
+                $shortageMinutes = $metrics['shortage_minutes'];
+                $overtimeMinutes = $metrics['overtime_minutes'];
+                if (! $request->filled('overtime_hours')) {
+                    $overtimeHours = $metrics['overtime_hours'];
+                }
+            }
+        }
+
         Attendance::updateOrCreate(
             [
                 'user_id' => $user->id,
@@ -185,8 +210,12 @@ class AttendanceController extends Controller
                 'method' => $validated['method'] ?? $defaultMethod,
                 'time_in' => $timeIn,
                 'time_out' => $timeOut,
-                'is_late' => (bool) ($validated['is_late'] ?? false),
-                'overtime_hours' => (int) ($validated['overtime_hours'] ?? 0),
+                'is_late' => $isLate,
+                'late_minutes' => $lateMinutes,
+                'work_duration_minutes' => $workDurationMinutes,
+                'shortage_minutes' => $shortageMinutes,
+                'overtime_minutes' => $overtimeMinutes,
+                'overtime_hours' => $overtimeHours,
             ]
         );
 

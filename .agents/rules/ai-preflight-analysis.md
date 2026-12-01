@@ -20,4 +20,4 @@ Berlaku untuk seluruh AI coding agent sebelum menulis, mengubah, atau merancang 
 
 ## 3. Verifikasi Sebelum Perubahan
 
-Pastikan setiap perubahan pada `routes/api.php` atau `MobileApiController` tercatat di `docs/API_CONTRACT.md` dan perintah verifikasi (`npm run lint`, `npm run build`, `npm test`) dijalankan setelah edit terakhir.
+Pastikan setiap perubahan pada `routes/api.php` atau `MobileApiController` tercatat di `docs/API_CONTRACT.md` dan perintah verifikasi di `apps/server` (`php vendor/bin/pint --test`, `php artisan test`, dan `npm run build` bila Blade views/CSS/JS berubah) dijalankan setelah edit terakhir.

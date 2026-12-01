@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Holiday;
 use App\Models\Setting;
+use App\Services\AttendanceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -21,12 +22,19 @@ class SettingController extends Controller
             ->paginate(10, ['*'], 'holiday_page')
             ->withQueryString();
 
+        $attendanceService = app(AttendanceService::class);
+        $workSchedule = $attendanceService->getWorkScheduleSettings();
+        $policy = $attendanceService->getAttendancePolicySettings();
+
         return view('admin.settings.index', [
             'appName' => ! empty($settings['app_name']) ? $settings['app_name'] : 'Presensi Makerindo',
             'appSlogan' => ! empty($settings['app_slogan']) ? $settings['app_slogan'] : 'Sistem Presensi GPS & Foto Makerindo',
             'appLogoPath' => ! empty($settings['app_logo_path']) ? $settings['app_logo_path'] : null,
-            'workStartTime' => ! empty($settings['work_start_time']) ? $settings['work_start_time'] : '08:00',
-            'workEndTime' => ! empty($settings['work_end_time']) ? $settings['work_end_time'] : '17:00',
+            'workStartTime' => $workSchedule['work_start_time'],
+            'workEndTime' => $workSchedule['work_end_time'],
+            'breakDurationMinutes' => $workSchedule['break_duration_minutes'],
+            'configuredDailyWorkTargetMinutes' => $workSchedule['configured_daily_work_target_minutes'],
+            'dailyWorkTargetMinutes' => $workSchedule['daily_work_target_minutes'],
             'lateTolerance' => $settings['late_tolerance_minutes'] ?? '15',
             'overtimeTolerance' => $settings['overtime_tolerance_minutes'] ?? '30',
             'officeName' => $settings['office_name'] ?? 'Kantor PT Makerindo Prima Solusi',
@@ -34,6 +42,7 @@ class SettingController extends Controller
             'officeLatitude' => $settings['office_latitude'] ?? '-6.20880000',
             'officeLongitude' => $settings['office_longitude'] ?? '106.84560000',
             'officeRadiusMeters' => $settings['office_radius_meters'] ?? '100',
+            'policy' => $policy,
             'holidays' => $holidays,
             'holidayYear' => $holidayYear,
         ]);
@@ -75,6 +84,8 @@ class SettingController extends Controller
             'reset_app_logo' => 'nullable|boolean',
             'work_start_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'work_end_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'break_duration_minutes' => 'nullable|integer|min:0|max:240',
+            'daily_work_target_minutes' => 'nullable|integer|min:0|max:960',
             'late_tolerance_minutes' => 'required|integer|min:0|max:120',
             'overtime_tolerance_minutes' => 'required|integer|min:0|max:180',
             'office_name' => 'nullable|string|max:255',
@@ -82,13 +93,41 @@ class SettingController extends Controller
             'office_latitude' => 'nullable|numeric|between:-90,90',
             'office_longitude' => 'nullable|numeric|between:-180,180',
             'office_radius_meters' => 'nullable|integer|min:10|max:50000',
+            'wfh_monthly_quota_days' => 'nullable|integer|min:0|max:31',
+            'wfh_min_lead_days' => 'nullable|integer|min:0|max:30',
+            'izin_min_lead_days' => 'nullable|integer|min:0|max:30',
+            'cuti_min_lead_days' => 'nullable|integer|min:0|max:60',
+            'wfh_enabled' => 'nullable|boolean',
+            'wfo_require_geofence' => 'nullable|boolean',
+            'intern_require_geofence' => 'nullable|boolean',
+            'wfo_require_photo' => 'nullable|boolean',
+            'wfh_require_photo' => 'nullable|boolean',
+            'sakit_auto_approve' => 'nullable|boolean',
         ]);
 
-        $excludedKeys = ['app_logo', 'reset_app_logo'];
+        $booleanPolicyKeys = [
+            'wfh_enabled',
+            'wfo_require_geofence',
+            'intern_require_geofence',
+            'wfo_require_photo',
+            'wfh_require_photo',
+            'sakit_auto_approve',
+        ];
+        $excludedKeys = array_merge(['app_logo', 'reset_app_logo'], $booleanPolicyKeys);
 
         foreach ($validated as $key => $value) {
             if (! in_array($key, $excludedKeys, true) && $value !== null) {
                 Setting::updateOrCreate(['key' => $key], ['value' => (string) $value]);
+            }
+        }
+
+        $policySectionSubmitted = $request->boolean('policy_section_present');
+        foreach ($booleanPolicyKeys as $boolKey) {
+            if ($policySectionSubmitted || $request->has($boolKey)) {
+                Setting::updateOrCreate(
+                    ['key' => $boolKey],
+                    ['value' => $request->boolean($boolKey) ? '1' : '0']
+                );
             }
         }
 

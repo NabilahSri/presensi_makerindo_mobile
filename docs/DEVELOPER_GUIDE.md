@@ -21,31 +21,44 @@ Dari root workspace `main`:
 
 ## 3. Menjalankan Aplikasi Lokal
 
-```bash
-# Menjalankan php artisan serve, queue:listen, pail, & vite dev bersamaan
-npm run dev:server
+Cukup jalankan server Laravel langsung dari `apps/server`:
 
-# Atau jalankan terpisah:
-npm run serve
-npm run dev
+```powershell
+cd apps/server
+php artisan serve
+```
+
+*(Atau dari root `main`: `php apps/server/artisan serve`. Laravel memuat CSS lewat `@vite` dari `public/build/` yang ter-gitignore, jadi setelah `npm run build` dijalankan saat setup, Web Portal dan API langsung berjalan tanpa perlu menjalankan `npm` terus-menerus.)*
+
+**Saat mengedit UI/Frontend** (file **Blade di `resources/views/`**, CSS di `resources/css/`, atau JS di `resources/js/` — Tailwind CSS v4 memindai class dari seluruh `.blade.php`):
+
+```bash
+# Di dalam apps/server:
+npm run dev      # Vite HMR saat mengedit Blade/CSS/JS
+npm run build    # Compile aset produksi Tailwind CSS v4 + Vite ke public/build/
+
+# Atau dari root main untuk menjalankan artisan serve + queue + pail + vite bersamaan:
+.\scripts\dev.ps1
 ```
 
 ## 4. Perintah Kualitas & Pengujian
 
-Seluruh skrip root di `package.json` menargetkan `apps/server`:
+Jalankan perintah berikut dari dalam `apps/server`:
 
 ```bash
+cd apps/server
+
 # Cek gaya kode PSR-12 (Laravel Pint)
-npm run lint
+php vendor/bin/pint --test
 
 # Perbaiki gaya kode otomatis
-npm run lint:fix
-
-# Build aset produksi Vite + Tailwind CSS v4
-npm run build
+php vendor/bin/pint
 
 # Jalankan seluruh test suite PHPUnit
-npm test
+php artisan test
+
+# Build aset produksi Vite + Tailwind CSS v4 (wajib saat setup awal atau ada perubahan Blade/CSS/JS)
+npm run build
 ```
 
 Untuk verifikasi penuh sebelum membuka Pull Request ke `staging-main`:

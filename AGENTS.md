@@ -28,7 +28,7 @@ Sebelum merencanakan, mengubah, atau membuat kode, baca dokumen sumber kebenaran
 ## 2. Aturan Utama
 
 1. **Jangan campurkan kode Flutter ke branch `main`/`staging-main`**, dan jangan taruh kode Laravel ke branch `mobile`/`staging-mobile`.
-2. Selalu jalankan perintah Artisan, Composer, dan test Laravel dengan target working directory `apps/server` (atau via root script `npm test`, `npm run lint`, `npm run build`).
+2. Selalu jalankan perintah Laravel (`php artisan serve`, `php artisan test`, `php vendor/bin/pint`, dan `composer`) langsung di `apps/server` (atau dengan `--working-dir=apps/server`). Gunakan `npm` hanya di `apps/server` untuk build/dev aset frontend Vite & Tailwind (`npm run build` / `npm run dev`).
 3. Setiap perubahan endpoint di `apps/server/routes/api.php` (atau rute API di `routes/web.php`) maupun struktur payload JSON di `MobileApiController` wajib memperbarui `docs/API_CONTRACT.md` dan disinkronkan dengan `lib/services/api_service.dart` di track `mobile`.
 4. Jangan pernah meng-commit `apps/server/.env`, kunci privat (`.pem`, `.key`, `.p12`, `.pfx`), file `.sql`/`.sqlite`, atau kredensial ke Git.
 5. Gunakan Conventional Commits (`feat(server): ...`, `fix(api): ...`, `docs: ...`), satu perubahan logis per commit, stage file secara eksplisit (`git add <file...>`), dan **tanpa atribusi AI** (`Co-Authored-By`, `Generated with/by`).

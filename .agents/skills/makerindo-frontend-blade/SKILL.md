@@ -16,4 +16,4 @@ description: >-
 ## 2. Aturan Kualitas UI & Keamanan
 - Selalu escape output user dengan `{{ ... }}`; hindari `{!! ... !!}` pada input pengguna.
 - Pastikan tidak mengimpor library JS baru tanpa mendaftarkannya di `apps/server/package.json`.
-- Verifikasi kompilasi aset produksi setiap kali mengubah CSS/JS/Blade: `npm run build` (dari root `main`).
+- Verifikasi kompilasi aset produksi setiap kali mengubah CSS/JS/Blade: `npm run build` dari `apps/server` (atau `npm --prefix apps/server run build`).
