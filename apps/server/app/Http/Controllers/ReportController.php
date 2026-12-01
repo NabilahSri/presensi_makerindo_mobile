@@ -150,8 +150,20 @@ class ReportController extends Controller
             $query->where('is_late', (bool) $isLate);
         }
 
+        $attendanceService = app(AttendanceService::class);
+
         // Ambil data untuk ringkasan statistik (semua baris yang sesuai filter)
         $statsData = (clone $query)->get();
+        $totalWorkMinutes = 0;
+        $totalShortageMinutes = 0;
+        $totalOvertimeMinutes = 0;
+        foreach ($statsData as $row) {
+            $m = $attendanceService->resolveWorkMetrics($row);
+            $totalWorkMinutes += $m['work_duration_minutes'];
+            $totalShortageMinutes += $m['shortage_minutes'];
+            $totalOvertimeMinutes += $m['overtime_minutes'];
+        }
+
         $stats = [
             'total' => $statsData->count(),
             'on_site' => $statsData->where('status', 'HADIR_ON_SITE')->count(),
@@ -160,6 +172,9 @@ class ReportController extends Controller
             'sakit_izin' => $statsData->whereIn('status', ['CUTI', 'SAKIT', 'IZIN'])->count(),
             'late' => $statsData->where('is_late', true)->count(),
             'total_overtime' => $statsData->sum('overtime_hours'),
+            'total_work_minutes' => $totalWorkMinutes,
+            'total_shortage_minutes' => $totalShortageMinutes,
+            'total_overtime_minutes' => $totalOvertimeMinutes,
         ];
 
         // Pagination untuk tabel data
@@ -167,6 +182,11 @@ class ReportController extends Controller
             ? (int) $request->input('per_page')
             : 10;
         $attendances = $query->orderBy('date', 'desc')->orderBy('time_in', 'desc')->paginate($perPage)->withQueryString();
+        $attendances->getCollection()->transform(function (Attendance $att) use ($attendanceService) {
+            $att->setAttribute('computed_metrics', $attendanceService->resolveWorkMetrics($att));
+
+            return $att;
+        });
 
         $users = User::orderBy('name')->get(['id', 'name', 'email', 'employment_type']);
 
@@ -229,6 +249,9 @@ class ReportController extends Controller
             'Menit Terlambat',
             'Lembur (Jam)',
             'Koordinat GPS',
+            'Durasi Kerja Bersih',
+            'Kekurangan Jam Kerja',
+            'Kelebihan Jam Kerja',
         ];
 
         $attendanceService = app(AttendanceService::class);
@@ -238,9 +261,7 @@ class ReportController extends Controller
             $coord = ($att->latitude && $att->longitude)
                 ? "{$att->latitude}, {$att->longitude}"
                 : '-';
-            $lateMinutes = $att->is_late
-                ? $attendanceService->calculateLateMinutes($att->time_in, $att->date?->toDateString())
-                : 0;
+            $metrics = $attendanceService->resolveWorkMetrics($att);
 
             $dataRows[] = [
                 $no++,
@@ -253,13 +274,181 @@ class ReportController extends Controller
                 $att->status,
                 $att->method === 'FACIAL_LOCATION' ? 'GPS & Foto' : ($att->method === 'FORM' ? 'Formulir Izin' : ($att->method ?? '-')),
                 $att->is_late ? 'Terlambat' : 'Tepat Waktu',
-                $lateMinutes,
+                $metrics['late_minutes'],
                 $att->overtime_hours ?? 0,
                 $coord,
+                $metrics['work_duration_minutes'] > 0 ? Attendance::formatMinutes($metrics['work_duration_minutes']) : '-',
+                $metrics['shortage_minutes'] > 0 ? Attendance::formatMinutes($metrics['shortage_minutes']) : '0m',
+                $metrics['overtime_minutes'] > 0 ? Attendance::formatMinutes($metrics['overtime_minutes']) : '0m',
             ];
         }
 
         return $this->streamXlsxResponse('Laporan Presensi', $headers, $dataRows, $filename);
+    }
+
+    /**
+     * Laporan Riwayat Keterlambatan Karyawan Secara Terperinci
+     */
+    public function lateHistory(Request $request): View
+    {
+        $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
+        $endDate = $request->input('end_date', now()->toDateString());
+        $userId = $request->input('user_id');
+        $status = $request->input('status');
+
+        $query = Attendance::with('user')->where('is_late', true);
+
+        if ($startDate) {
+            $query->whereDate('date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $query->whereDate('date', '<=', $endDate);
+        }
+        if ($userId) {
+            $query->where('user_id', $userId);
+        }
+        if ($status) {
+            $query->where('status', $status);
+        }
+
+        $attendanceService = app(AttendanceService::class);
+        $schedule = $attendanceService->getWorkScheduleSettings();
+
+        $allLateRows = (clone $query)->orderBy('date', 'desc')->orderBy('time_in', 'desc')->get();
+        $totalLateMinutes = 0;
+        $totalShortageMinutes = 0;
+        $byUser = [];
+
+        foreach ($allLateRows as $att) {
+            $metrics = $attendanceService->resolveWorkMetrics($att);
+            $lateMins = $metrics['late_minutes'];
+            $shortMins = $metrics['shortage_minutes'];
+            $totalLateMinutes += $lateMins;
+            $totalShortageMinutes += $shortMins;
+
+            $uid = $att->user_id;
+            if (! isset($byUser[$uid])) {
+                $byUser[$uid] = [
+                    'user' => $att->user,
+                    'late_count' => 0,
+                    'total_late_minutes' => 0,
+                    'total_shortage_minutes' => 0,
+                    'last_late_date' => $att->date?->toDateString() ?? (string) $att->date,
+                ];
+            }
+            $byUser[$uid]['late_count']++;
+            $byUser[$uid]['total_late_minutes'] += $lateMins;
+            $byUser[$uid]['total_shortage_minutes'] += $shortMins;
+        }
+
+        usort($byUser, fn ($a, $b) => $b['total_late_minutes'] <=> $a['total_late_minutes']);
+
+        $totalLateEvents = $allLateRows->count();
+        $stats = [
+            'total_late_events' => $totalLateEvents,
+            'unique_users' => count($byUser),
+            'total_late_minutes' => $totalLateMinutes,
+            'avg_late_minutes' => $totalLateEvents > 0 ? (int) round($totalLateMinutes / $totalLateEvents) : 0,
+            'total_shortage_minutes' => $totalShortageMinutes,
+        ];
+
+        $perPage = in_array((int) $request->input('per_page'), [5, 10, 15, 25, 50])
+            ? (int) $request->input('per_page')
+            : 10;
+        $lateAttendances = $query->orderBy('date', 'desc')->orderBy('time_in', 'desc')->paginate($perPage)->withQueryString();
+        $lateAttendances->getCollection()->transform(function (Attendance $att) use ($attendanceService) {
+            $att->setAttribute('computed_metrics', $attendanceService->resolveWorkMetrics($att));
+
+            return $att;
+        });
+
+        $users = User::orderBy('name')->get(['id', 'name', 'email', 'employment_type']);
+
+        return view('reports.late_history', [
+            'lateAttendances' => $lateAttendances,
+            'perUserSummary' => $byUser,
+            'stats' => $stats,
+            'schedule' => $schedule,
+            'users' => $users,
+            'startDate' => $startDate,
+            'endDate' => $endDate,
+            'userId' => $userId,
+            'status' => $status,
+        ]);
+    }
+
+    /**
+     * Export Excel Riwayat Keterlambatan Karyawan Terperinci
+     */
+    public function exportLateHistory(Request $request): StreamedResponse
+    {
+        $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
+        $endDate = $request->input('end_date', now()->toDateString());
+        $userId = $request->input('user_id');
+        $status = $request->input('status');
+
+        $query = Attendance::with('user')->where('is_late', true);
+
+        if ($startDate) {
+            $query->whereDate('date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $query->whereDate('date', '<=', $endDate);
+        }
+        if ($userId) {
+            $query->where('user_id', $userId);
+        }
+        if ($status) {
+            $query->where('status', $status);
+        }
+
+        $records = $query->orderBy('date', 'desc')->orderBy('time_in', 'desc')->get();
+        $attendanceService = app(AttendanceService::class);
+        $schedule = $attendanceService->getWorkScheduleSettings();
+        $cutoff = Carbon::parse('2026-01-01 '.$schedule['work_start_time'].':00')
+            ->addMinutes($schedule['late_tolerance_minutes'])
+            ->format('H:i');
+
+        $filename = "Riwayat_Keterlambatan_Makerindo_{$startDate}_sd_{$endDate}.xlsx";
+
+        $headers = [
+            'No',
+            'Nama Karyawan',
+            'Email',
+            'Ikatan Kerja',
+            'Tanggal',
+            'Mode Kehadiran',
+            'Jam Masuk Standar',
+            'Batas Toleransi',
+            'Jam Masuk Aktual',
+            'Menit Terlambat',
+            'Jam Pulang',
+            'Durasi Kerja Bersih',
+            'Kekurangan Jam Kerja',
+        ];
+
+        $dataRows = [];
+        $no = 1;
+        foreach ($records as $att) {
+            $metrics = $attendanceService->resolveWorkMetrics($att);
+            $dataRows[] = [
+                $no++,
+                $att->user->name ?? 'User Terhapus',
+                $att->user->email ?? '-',
+                $att->user->employment_type ?? '-',
+                $att->date?->format('Y-m-d') ?? (string) $att->date,
+                $att->status === 'HADIR_ON_SITE' ? 'WFO (Kantor)' : ($att->status === 'WFA' ? 'WFH / WFA' : $att->status),
+                $schedule['work_start_time'],
+                $cutoff,
+                $att->time_in ? substr($att->time_in, 0, 5) : '-',
+                $metrics['late_minutes'],
+                $att->time_out ? substr($att->time_out, 0, 5) : '-',
+                $metrics['work_duration_minutes'] > 0 ? Attendance::formatMinutes($metrics['work_duration_minutes']) : '-',
+                $metrics['shortage_minutes'] > 0 ? Attendance::formatMinutes($metrics['shortage_minutes']) : '0m',
+            ];
+        }
+
+        return $this->streamXlsxResponse('Riwayat Keterlambatan', $headers, $dataRows, $filename);
     }
 
     /**

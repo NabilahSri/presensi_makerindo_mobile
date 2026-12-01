@@ -10,6 +10,7 @@ use App\Http\Controllers\Executive\DashboardController as ExecutiveDashboardCont
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SanctionController;
+use App\Http\Controllers\Supervisor\DashboardController as SupervisorDashboardController;
 use App\Models\Attendance;
 use App\Models\DailyReport;
 use App\Models\LeaveRequest;
@@ -53,6 +54,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/dashboard', [ExecutiveDashboardController::class, 'index'])->name('dashboard');
     });
 
+    // Supervisor / Atasan Routes
+    Route::middleware('role:super_admin,ceo,approver')->prefix('supervisor')->name('supervisor.')->group(function () {
+        Route::get('/dashboard', [SupervisorDashboardController::class, 'index'])->name('dashboard');
+    });
+
     // Leave Approvals Route (Super Admin or User with can_approve_leaves)
     Route::prefix('approvals')->name('approval.')->group(function () {
         Route::get('/', [LeaveApprovalController::class, 'index'])->name('index');
@@ -75,11 +81,13 @@ Route::middleware('auth')->group(function () {
         Route::delete('/rules/{sanctionRule}', [SanctionController::class, 'destroyRule'])->name('rules.destroy');
     });
 
-    // Reports & Rekapitulasi Routes (Super Admin & CEO read-only)
-    Route::middleware('role:super_admin,ceo')->prefix('reports')->name('reports.')->group(function () {
+    // Reports & Rekapitulasi Routes (Super Admin, CEO & Atasan read-only)
+    Route::middleware('role:super_admin,ceo,approver')->prefix('reports')->name('reports.')->group(function () {
         Route::get('/', [ReportController::class, 'index'])->name('index');
         Route::get('/attendances', [ReportController::class, 'attendances'])->name('attendances');
         Route::get('/attendances/export', [ReportController::class, 'exportAttendances'])->name('attendances.export');
+        Route::get('/late-history', [ReportController::class, 'lateHistory'])->name('late-history');
+        Route::get('/late-history/export', [ReportController::class, 'exportLateHistory'])->name('late-history.export');
         Route::get('/leaves', [ReportController::class, 'leaves'])->name('leaves');
         Route::get('/leaves/export', [ReportController::class, 'exportLeaves'])->name('leaves.export');
         Route::get('/daily-tasks', [ReportController::class, 'dailyTasks'])->name('daily-tasks');

@@ -47,10 +47,12 @@ class WebPortalTest extends TestCase
 
         $dashboardResponse = $this->actingAs($user)->get(route('executive.dashboard'));
         $dashboardResponse->assertOk();
-        $dashboardResponse->assertSee('Mode Pengawasan Eksekutif', false);
-        $dashboardResponse->assertSee('Tren Kehadiran &amp; Kedisiplinan 6 Bulan Terakhir', false);
+        $dashboardResponse->assertSee('Dasbor Eksekutif', false);
+        $dashboardResponse->assertSee('1. Tren Kehadiran &amp; Kedisiplinan 6 Bulan Terakhir', false);
         $dashboardResponse->assertSee('Kedisiplinan Tepat Waktu', false);
         $dashboardResponse->assertSee('Rasio Penyelesaian Tugas', false);
+        $dashboardResponse->assertSee('Ringkasan Kehadiran Harian', false);
+        $dashboardResponse->assertSee('Riwayat Keterlambatan Terperinci', false);
         $dashboardResponse->assertViewHas('recentAttendances', function ($recent) {
             $today = now()->toDateString();
 
@@ -67,9 +69,9 @@ class WebPortalTest extends TestCase
         });
     }
 
-    public function test_karyawan_and_intern_are_denied_web_access_even_with_approval_flag(): void
+    public function test_karyawan_and_intern_without_approval_flag_are_denied_web_access(): void
     {
-        foreach (['karyawan@test.com', 'intern@test.com', 'manager@test.com'] as $email) {
+        foreach (['karyawan@test.com', 'intern@test.com'] as $email) {
             $response = $this->post('/login', [
                 'email' => $email,
                 'password' => 'password',
@@ -78,6 +80,43 @@ class WebPortalTest extends TestCase
             $response->assertSessionHasErrors('email');
             $this->assertGuest();
         }
+    }
+
+    public function test_supervisor_approver_can_login_and_access_supervisor_dashboard_and_readonly_reports(): void
+    {
+        $manager = User::where('email', 'manager@test.com')->first();
+        $manager->update(['can_approve_leaves' => true]);
+
+        $response = $this->post('/login', [
+            'email' => 'manager@test.com',
+            'password' => 'password',
+        ]);
+
+        $response->assertRedirect(route('supervisor.dashboard'));
+
+        $dash = $this->actingAs($manager)->get(route('supervisor.dashboard'));
+        $dash->assertOk();
+        $dash->assertSee('Portal Atasan', false);
+        $dash->assertSee('Ringkasan Kehadiran Harian', false);
+        $dash->assertSee('Hadir WFO', false);
+        $dash->assertSee('Hadir WFH', false);
+        $dash->assertSee('Riwayat Keterlambatan Terperinci', false);
+
+        // Atasan dapat mengakses approval & laporan read-only (termasuk Riwayat Keterlambatan)
+        $this->actingAs($manager)->get(route('approval.index'))->assertOk();
+        $this->actingAs($manager)->get(route('reports.attendances'))->assertOk();
+        $this->actingAs($manager)->get(route('reports.late-history'))->assertOk();
+        $this->actingAs($manager)->get(route('reports.late-history.export'))->assertOk();
+
+        // Atasan tetap ditolak dari area Super Admin, Executive CEO, dan write endpoint
+        $this->actingAs($manager)->get(route('admin.dashboard'))->assertForbidden();
+        $this->actingAs($manager)->get(route('admin.settings.index'))->assertForbidden();
+        $this->actingAs($manager)->get(route('executive.dashboard'))->assertForbidden();
+        $this->actingAs($manager)->post(route('reports.daily-tasks.store'), [
+            'user_id' => $manager->id,
+            'date' => now()->toDateString(),
+            'morning_planned_tasks' => 'Test',
+        ])->assertForbidden();
     }
 
     public function test_web_role_with_approval_permission_can_access_approvals(): void

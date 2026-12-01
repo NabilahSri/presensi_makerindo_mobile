@@ -73,12 +73,22 @@ class User extends Authenticatable
         return $this->roles->contains('name', $roleName);
     }
 
+    public function isSupervisorApprover(): bool
+    {
+        $this->loadMissing('roles');
+
+        return ! $this->hasRole('super_admin')
+            && ! $this->hasRole('ceo')
+            && (bool) $this->can_approve_leaves;
+    }
+
     public function canAccessWebPortal(): bool
     {
         $this->loadMissing('roles');
 
         return $this->hasRole('super_admin')
-            || $this->hasRole('ceo');
+            || $this->hasRole('ceo')
+            || (bool) $this->can_approve_leaves;
     }
 
     public function canAccessMobileApp(): bool
