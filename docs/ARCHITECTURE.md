@@ -5,7 +5,7 @@
 Project **Presensi Makerindo** menggabungkan Web Portal, Backend REST API, dan Aplikasi Mobile dalam satu repository GitHub (`NabilahSri/presensi_makerindo_mobile`) dengan pemisahan branch yang tegas:
 
 - **Track Server (`main` & `staging-main` — lokal di `D:\presensi_makerindo\main`):**
-  - Berisi workspace `apps/server` (Laravel 13 monolith yang melayani Web Dashboard berbasis Blade + Tailwind CSS v4 + Vite 8 dan REST API untuk klien mobile).
+  - Berisi workspace `apps/server` (Laravel 13 monolith yang melayani Web Dashboard berbasis Blade + Tailwind CSS v4 + Vite 8 dan REST API untuk klien mobile). Vite (`npm run build`) tetap diperlukan pada project Laravel ini karena Tailwind CSS v4 mengompilasi utility class dari template Blade (`resources/views/**/*.blade.php`) dan `resources/css/app.css` ke folder `public/build/` yang ter-gitignore.
 - **Track Mobile (`mobile` & `staging-mobile` — lokal di `D:\presensi_makerindo\mobile`):**
   - Berisi project Flutter (`presensi_makerindo`) tepat di root branch agar kompatibel langsung dengan Flutter CLI, Android Studio, dan Xcode.
 
@@ -42,7 +42,7 @@ flowchart LR
 ```
 
 ### Pemisahan Akses Portal Web vs Mobile
-- `User::canAccessWebPortal()` mengizinkan `super_admin` dan `ceo` (plus rute `/approvals` untuk user berhak `can_approve_leaves` atau `super_admin`).
+- `User::canAccessWebPortal()` mengizinkan `super_admin` (`/admin/*`), `ceo` (`/executive/*`), dan `karyawan` berflag `can_approve_leaves=true` (Supervisor: `/supervisor/dashboard`, `/approvals/*`, serta laporan read-only `/reports/*` termasuk `/reports/late-history`).
 - `User::canAccessMobileApp()` mengizinkan `karyawan` dan `intern` melalui token `PersonalAccessToken` (SHA-256 hash di tabel `personal_access_tokens`).
 
 ---

@@ -44,11 +44,12 @@ Dari root folder kerja branch `main` (`D:\presensi_makerindo\main`):
 # 2. Inisialisasi dependencies, .env, SQLite, migrasi, & build Vite
 .\scripts\setup.ps1
 
-# 3. Jalankan server lokal (Laravel + Queue + Pail + Vite)
-npm run dev:server
+# 3. Jalankan server Laravel (cukup artisan serve untuk Web & API)
+cd apps/server
+php artisan serve
 ```
 
-*(Pengguna Git Bash/Linux/macOS dapat menjalankan `./scripts/setup-dev.sh`.)*
+*(Gunakan `.\scripts\dev.ps1` atau `npm run dev` di `apps/server` saat sedang mengedit Blade views, CSS, atau JS agar Tailwind CSS v4 & Vite terkompilasi otomatis. Pengguna Git Bash/Linux/macOS dapat memakai `./scripts/setup-dev.sh`.)*
 
 ---
 
@@ -80,7 +81,7 @@ sync staging-main -> branch kerja -> commit kecil -> pre-pr-check -> push branch
 1. **Git Hooks Lokal** (`.githooks/`):
    - [`pre-push`](.githooks/pre-push): Memblokir penghapusan branch `main` dan `staging-main`, memblokir direct push ke `main` dan `staging-main`, serta memblokir force-push destruktif pada branch mana pun.
    - [`commit-msg`](.githooks/commit-msg): Memvalidasi format Conventional Commits (maks 100 karakter) dan memblokir atribusi AI.
-   - [`pre-commit`](.githooks/pre-commit): Memblokir file terlarang (`.env`, kunci privat `.pem`/`.key`/`.p12`/`.pfx`, file `.sql`/`.sqlite`), menjalankan `gitleaks` (bila terpasang), memeriksa gaya kode PHP (`php vendor/bin/pint --test` pada file `.php` ter-stage di `apps/server/`), dan menjalankan `npm run build` saat aset frontend berubah.
+   - [`pre-commit`](.githooks/pre-commit): Memblokir file terlarang (`.env`, kunci privat `.pem`/`.key`/`.p12`/`.pfx`, file `.sql`/`.sqlite`), menjalankan `gitleaks` (bila terpasang), memeriksa gaya kode PHP (`php vendor/bin/pint --test` pada file `.php` ter-stage di `apps/server/`), dan menjalankan `npm --prefix apps/server run build` saat Blade views, CSS/JS, atau konfigurasi Vite/package berubah.
 2. **CI Pipeline** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
    - `lint`: `composer validate --no-check-publish` dan Laravel Pint `--test` pada `apps/server`.
    - `test-build`: Vite production build (`npm run build`), migrasi + seeder SQLite, dan `php artisan test`.

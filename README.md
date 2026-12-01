@@ -79,8 +79,8 @@ Repository ini menggunakan **2-Track Workspace dengan Branch Staging Sebelum Bra
 ## Prasyarat Lingkungan
 
 - **PHP** `^8.5` (sesuai `apps/server/composer.json`) & **Composer**
-- **Node.js** `v20+` (CI memakai Node `22`) & **NPM** `v10+`
 - **Database**: SQLite (default `apps/server/.env.example`) atau MySQL/MariaDB/PostgreSQL
+- **Node.js** `v20+` & **NPM** `v10+` *(dibutuhkan untuk mengompilasi aset Tailwind CSS v4 + Vite ke `apps/server/public/build/`, karena folder `public/build/` di-gitignore; wajib saat setup awal, CI, dan setiap kali mengubah Blade views/CSS/JS)*
 
 ---
 
@@ -122,34 +122,40 @@ npm run build
 
 ### 3. Menjalankan Server Development
 
-Dari root folder `main`:
+Untuk menjalankan Web Portal dan Backend REST API, cukup jalankan `php artisan serve` dari `apps/server`:
 
-```bash
-# Menjalankan Laravel server, queue, pail logs, dan Vite secara bersamaan
-npm run dev:server
-
-# Atau hanya Vite frontend dev server / PHP serve terpisah:
-npm run serve
-npm run dev
+```powershell
+cd apps/server
+php artisan serve
 ```
 
-### 4. Testing, Linting & Quality Gate Lokal
+*(Atau dari root `main`: `php apps/server/artisan serve`. Selama aset `public/build/` sudah terbentuk dari `npm run build`, server Laravel langsung berjalan tanpa perlu menjalankan `npm` terus-menerus.)*
+
+> **Saat mengubah tampilan (Blade views di `resources/views/`, CSS di `resources/css/`, atau JS di `resources/js/`):**
+> - Jalankan Vite dev server di `apps/server`: `npm run dev`, **atau** build ulang dengan `npm run build` agar utility class Tailwind CSS v4 dari file Blade ikut terkompilasi ke `public/build/`.
+> - Atau jalankan seluruh proses bersamaan (`artisan serve`, `queue:listen`, `pail`, & `vite`): `.\scripts\dev.ps1`.
+
+### 4. Testing, Linting & Quality Check Lokal
+
+Jalankan perintah Laravel/PHP berikut dari folder `apps/server`:
 
 ```bash
+cd apps/server
+
 # Jalankan test PHPUnit
-npm test
+php artisan test
 
 # Cek formatting Laravel Pint
-npm run lint
+php vendor/bin/pint --test
 
 # Perbaiki formatting Laravel Pint
-npm run lint:fix
+php vendor/bin/pint
 
-# Build produksi frontend Vite
+# Build ulang aset Tailwind CSS v4 + Vite ke public/build/ (wajib saat setup awal, CI, atau ada perubahan Blade/CSS/JS)
 npm run build
 ```
 
-Sebelum membuka Pull Request ke `staging-main`, jalankan quality gate lengkap:
+Sebelum membuka Pull Request ke `staging-main`, jalankan quality gate lengkap dari root `main`:
 
 ```powershell
 .\scripts\pre-pr-check.ps1

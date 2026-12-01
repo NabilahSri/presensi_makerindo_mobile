@@ -38,16 +38,20 @@ else
   echo "ℹ Tidak ada file PHP yang berubah untuk diverifikasi."
 fi
 
-echo "→ [2/5] Laravel Pint (style check)"
-npm run lint
+(
+  cd apps/server
 
-echo "→ [3/5] Composer audit (vulnerability check)"
-composer --working-dir=apps/server audit --locked --no-interaction
+  echo "→ [2/5] Laravel Pint (style check)"
+  php vendor/bin/pint --test
 
-echo "→ [4/5] Build frontend (Vite + Tailwind v4)"
-npm run build
+  echo "→ [3/5] Composer audit (vulnerability check)"
+  composer audit --locked --no-interaction
 
-echo "→ [5/5] PHPUnit (test suite)"
-npm test
+  echo "→ [4/5] Build frontend (Vite + Tailwind v4)"
+  npm run build
+
+  echo "→ [5/5] PHPUnit (test suite)"
+  php artisan test
+)
 
 echo "✔ Semua gate lokal lulus 100%! Push: git push -u origin $branch  lalu buka PR: gh pr create --base $base_branch --fill"

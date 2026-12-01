@@ -23,7 +23,7 @@
 
 ## Checklist Verifikasi & Keamanan
 - [ ] Judul PR mengikuti format Conventional Commits (mis. `feat(api): validasi batas izin WFA`).
-- [ ] Sudah menjalankan `.\scripts\pre-pr-check.ps1` (atau `npm run lint`, `npm run build`, `npm test`) dan lulus.
+- [ ] Sudah menjalankan `.\scripts\pre-pr-check.ps1` (atau di `apps/server`: `php vendor/bin/pint --test`, `php artisan test`, dan `npm run build` jika menyentuh Blade views atau aset CSS/JS) dan lulus.
 - [ ] Tidak ada file `.env`, kunci privat, dump SQL/SQLite, atau kredensial di diff.
 - [ ] Bebas dari atribut AI (`Co-Authored-By: ...` atau `Generated with ...`).
 - [ ] Perubahan endpoint API sudah disinkronkan dengan `docs/API_CONTRACT.md` dan branch `mobile` (`staging-mobile`).
