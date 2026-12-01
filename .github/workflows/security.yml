@@ -64,7 +64,8 @@ jobs:
 
   dependency-review:
     name: Dependency review (PRs)
-    if: github.event_name == 'pull_request' && github.event.repository.private == false
+    # Dinonaktifkan sementara sampai owner mengaktifkan Dependency Graph di Settings -> Security & analysis.
+    if: false && github.event_name == 'pull_request' && github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
