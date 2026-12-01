@@ -284,34 +284,34 @@
                                 </td>
                                 <td class="px-4 py-4 whitespace-nowrap">
                                     @if ($sanc->level === 'TEGURAN_LISAN')
-                                        <span class="px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-amber-50 text-amber-900 border border-amber-300">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-amber-50 text-amber-900 border border-amber-300">
                                             TEGURAN LISAN
                                         </span>
                                     @elseif ($sanc->level === 'SP1')
-                                        <span class="px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-orange-50 text-orange-900 border border-orange-300">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-orange-50 text-orange-900 border border-orange-300">
                                             SURAT PERINGATAN 1 (SP1)
                                         </span>
                                     @elseif ($sanc->level === 'SP2')
-                                        <span class="px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-rose-50 text-rose-800 border border-rose-300">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-rose-50 text-rose-800 border border-rose-300">
                                             SURAT PERINGATAN 2 (SP2)
                                         </span>
                                     @else
-                                        <span class="px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-rose-900 text-white">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-rose-900 text-white">
                                             SURAT PERINGATAN 3 (SP3)
                                         </span>
                                     @endif
                                 </td>
                                 <td class="px-4 py-4 text-center whitespace-nowrap">
                                     @if ($sanc->status === 'ACTIVE')
-                                        <span class="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-bold bg-rose-50 text-rose-800 border border-rose-200">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-mono font-bold bg-rose-50 text-rose-800 border border-rose-200">
                                             AKTIF
                                         </span>
                                     @elseif ($sanc->status === 'RESOLVED')
-                                        <span class="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                                             SELESAI
                                         </span>
                                     @else
-                                        <span class="px-2.5 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200">
                                             DICABUT
                                         </span>
                                     @endif
@@ -380,7 +380,7 @@
 
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm text-slate-700">
-                    <thead class="bg-slate-50 text-[11px] uppercase tracking-wider font-bold text-slate-600 border-b border-slate-200">
+                    <thead class="bg-slate-50 text-[11px] uppercase tracking-wider font-bold text-slate-600 border-b border-slate-200 whitespace-nowrap">
                         <tr>
                             <th class="px-5 py-3.5">Kode & Nama Pelanggaran</th>
                             <th class="px-4 py-3.5">Kategori</th>
@@ -395,9 +395,9 @@
                     <tbody class="divide-y divide-slate-100">
                         @foreach ($rules as $rule)
                             <tr class="hover:bg-slate-50/80 transition-colors">
-                                <td class="px-5 py-4">
+                                <td class="px-5 py-4 min-w-[260px]">
                                     <div class="flex items-center gap-2">
-                                        <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-800 border border-slate-300">
+                                        <span class="inline-flex shrink-0 items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-800 border border-slate-300 whitespace-nowrap">
                                             {{ $rule->code }}
                                         </span>
                                         <span class="font-bold text-slate-900">{{ $rule->name }}</span>
@@ -406,32 +406,32 @@
                                         <p class="text-xs text-slate-500 mt-1">{{ $rule->description }}</p>
                                     @endif
                                 </td>
-                                <td class="px-4 py-4 text-xs font-semibold text-slate-700">
+                                <td class="px-4 py-4 text-xs font-semibold text-slate-700 whitespace-nowrap">
                                     {{ \App\Models\SanctionRule::categoryLabel($rule->category) }}
                                 </td>
-                                <td class="px-4 py-4 text-xs">
+                                <td class="px-4 py-4 text-xs whitespace-nowrap">
                                     @if ($rule->trigger_type === 'AUTO_LATE')
-                                        <span class="px-2.5 py-0.5 rounded-md font-mono font-bold bg-amber-50 text-amber-900 border border-amber-300">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono font-bold bg-amber-50 text-amber-900 border border-amber-300 whitespace-nowrap">
                                             Otomatis: Terlambat &gt; {{ $rule->threshold_count }}x
                                         </span>
                                     @elseif ($rule->trigger_type === 'AUTO_ALPHA')
-                                        <span class="px-2.5 py-0.5 rounded-md font-mono font-bold bg-rose-50 text-rose-800 border border-rose-300">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono font-bold bg-rose-50 text-rose-800 border border-rose-300 whitespace-nowrap">
                                             Otomatis: Alpa &gt; {{ $rule->threshold_count }}x
                                         </span>
                                     @else
-                                        <span class="px-2.5 py-0.5 rounded-md font-mono font-bold bg-slate-100 text-slate-700 border border-slate-300">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-300 whitespace-nowrap">
                                             Input Manual
                                         </span>
                                     @endif
                                 </td>
-                                <td class="px-4 py-4 text-xs font-bold text-slate-900">
+                                <td class="px-4 py-4 text-xs font-bold text-slate-900 whitespace-nowrap">
                                     {{ \App\Models\SanctionRule::levelLabel($rule->default_level) }}
                                 </td>
-                                <td class="px-4 py-4 text-center">
+                                <td class="px-4 py-4 text-center whitespace-nowrap">
                                     @if ($rule->is_active)
-                                        <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">AKTIF</span>
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap">AKTIF</span>
                                     @else
-                                        <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-500 border border-slate-200">NONAKTIF</span>
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-500 border border-slate-200 whitespace-nowrap">NONAKTIF</span>
                                     @endif
                                 </td>
                                 @if ($canManageSanctions)

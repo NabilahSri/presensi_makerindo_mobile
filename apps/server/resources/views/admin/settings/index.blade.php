@@ -234,6 +234,158 @@
                             <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-xs font-semibold text-slate-400 pointer-events-none">Menit (setelah {{ $workEndTime ?? '17:00' }})</span>
                         </div>
                     </div>
+
+                    <div>
+                        <label for="break_duration_minutes" class="block text-xs font-semibold text-slate-700 mb-1.5">Durasi Istirahat Harian</label>
+                        <div class="relative w-full">
+                            <input type="number" name="break_duration_minutes" id="break_duration_minutes"
+                                value="{{ old('break_duration_minutes', $breakDurationMinutes ?? 60) }}" min="0" max="240" required
+                                class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-300 rounded-xl text-slate-900 text-xs font-mono font-bold focus:outline-none focus:bg-white focus:border-slate-900 transition-all">
+                            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-xs font-semibold text-slate-400 pointer-events-none">Menit</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 mt-1">Dipotong otomatis dari durasi hadir &gt; 3 jam untuk perhitungan jam kerja bersih.</p>
+                    </div>
+
+                    <div>
+                        <label for="daily_work_target_minutes" class="block text-xs font-semibold text-slate-700 mb-1.5">Target Jam Kerja Bersih / Hari (Opsional)</label>
+                        <div class="relative w-full">
+                            <input type="number" name="daily_work_target_minutes" id="daily_work_target_minutes"
+                                value="{{ old('daily_work_target_minutes', $configuredDailyWorkTargetMinutes ?? 0) }}" min="0" max="960"
+                                class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-300 rounded-xl text-slate-900 text-xs font-mono font-bold focus:outline-none focus:bg-white focus:border-slate-900 transition-all">
+                            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-xs font-semibold text-slate-400 pointer-events-none">Menit (0 = Otomatis {{ $dailyWorkTargetMinutes ?? 480 }}m)</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 mt-1">
+                            Target aktif saat ini: <strong class="font-mono text-slate-700">{{ \App\Models\Attendance::formatMinutes($dailyWorkTargetMinutes ?? 480) }}</strong> ({{ $dailyWorkTargetMinutes ?? 480 }} menit/hari) untuk menghitung kekurangan &amp; kelebihan jam.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 2B: Pengaturan Presensi WFO, WFH & Aturan Pengajuan Dinamis -->
+            <div class="bg-white/95 rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs">
+                <input type="hidden" name="policy_section_present" value="1">
+                <div class="flex items-center justify-between pb-4 mb-5 border-b border-slate-100 flex-wrap gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">Pengaturan Presensi WFO, WFH &amp; Aturan Pengajuan</h2>
+                            <p class="text-xs text-slate-500">Sesuaikan kebijakan operasional WFO/WFH, kuota bulanan, kewajiban geofencing/foto, serta batas hari pengajuan izin dan cuti.</p>
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold {{ ($policy['wfh_enabled'] ?? true) ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200' }}">
+                        WFH {{ ($policy['wfh_enabled'] ?? true) ? 'AKTIF' : 'NONAKTIF' }}
+                    </span>
+                </div>
+
+                <!-- Switch / Checkbox Kebijakan WFO & WFH -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 mb-5">
+                    <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-white transition cursor-pointer">
+                        <input type="checkbox" name="wfh_enabled" value="1"
+                            {{ old('wfh_enabled', ($policy['wfh_enabled'] ?? true) ? '1' : '') ? 'checked' : '' }}
+                            class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                        <div>
+                            <p class="text-xs font-bold text-slate-900">Aktifkan Mode WFH / WFA</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Izinkan karyawan mengajukan dan melakukan presensi kerja dari rumah/jarak jauh.</p>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-white transition cursor-pointer">
+                        <input type="checkbox" name="wfo_require_geofence" value="1"
+                            {{ old('wfo_require_geofence', ($policy['wfo_require_geofence'] ?? true) ? '1' : '') ? 'checked' : '' }}
+                            class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                        <div>
+                            <p class="text-xs font-bold text-slate-900">Wajib Radius GPS Kantor (WFO)</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Karyawan WFO hanya bisa masuk &amp; pulang jika berada di dalam radius geofencing kantor.</p>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-white transition cursor-pointer">
+                        <input type="checkbox" name="intern_require_geofence" value="1"
+                            {{ old('intern_require_geofence', ($policy['intern_require_geofence'] ?? false) ? '1' : '') ? 'checked' : '' }}
+                            class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                        <div>
+                            <p class="text-xs font-bold text-slate-900">Wajib Radius Kantor untuk Magang</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Jika aktif, peserta magang yang hadir di kantor wajib berada di dalam radius geofencing.</p>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-white transition cursor-pointer">
+                        <input type="checkbox" name="wfo_require_photo" value="1"
+                            {{ old('wfo_require_photo', ($policy['wfo_require_photo'] ?? true) ? '1' : '') ? 'checked' : '' }}
+                            class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                        <div>
+                            <p class="text-xs font-bold text-slate-900">Wajib Foto Selfie (WFO)</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Verifikasi foto wajah wajib dilampirkan saat presensi masuk &amp; pulang di kantor.</p>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-white transition cursor-pointer">
+                        <input type="checkbox" name="wfh_require_photo" value="1"
+                            {{ old('wfh_require_photo', ($policy['wfh_require_photo'] ?? true) ? '1' : '') ? 'checked' : '' }}
+                            class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                        <div>
+                            <p class="text-xs font-bold text-slate-900">Wajib Foto Selfie (WFH)</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Verifikasi foto wajah wajib dilampirkan saat presensi masuk &amp; pulang WFH.</p>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-white transition cursor-pointer">
+                        <input type="checkbox" name="sakit_auto_approve" value="1"
+                            {{ old('sakit_auto_approve', ($policy['sakit_auto_approve'] ?? true) ? '1' : '') ? 'checked' : '' }}
+                            class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                        <div>
+                            <p class="text-xs font-bold text-slate-900">Persetujuan Otomatis Pengajuan Sakit</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Jika nonaktif, pengajuan Sakit hari-H tetap menunggu persetujuan atasan.</p>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- Parameter Kuota & Batas Hari Pengajuan -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                        <label for="wfh_monthly_quota_days" class="block text-xs font-semibold text-slate-700 mb-1.5">Kuota WFH / Bulan</label>
+                        <div class="relative w-full">
+                            <input type="number" name="wfh_monthly_quota_days" id="wfh_monthly_quota_days"
+                                value="{{ old('wfh_monthly_quota_days', $policy['wfh_monthly_quota_days'] ?? 0) }}" min="0" max="31" required
+                                class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-300 rounded-xl text-slate-900 text-xs font-mono font-bold focus:outline-none focus:bg-white focus:border-slate-900 transition-all">
+                            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-xs font-semibold text-slate-400 pointer-events-none">Hari (0 = Bebas)</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="wfh_min_lead_days" class="block text-xs font-semibold text-slate-700 mb-1.5">Minimal Pengajuan WFH</label>
+                        <div class="relative w-full">
+                            <input type="number" name="wfh_min_lead_days" id="wfh_min_lead_days"
+                                value="{{ old('wfh_min_lead_days', $policy['wfh_min_lead_days'] ?? 1) }}" min="0" max="30" required
+                                class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-300 rounded-xl text-slate-900 text-xs font-mono font-bold focus:outline-none focus:bg-white focus:border-slate-900 transition-all">
+                            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-xs font-semibold text-slate-400 pointer-events-none">Hari Sebelum (H-N)</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="izin_min_lead_days" class="block text-xs font-semibold text-slate-700 mb-1.5">Minimal Pengajuan Izin</label>
+                        <div class="relative w-full">
+                            <input type="number" name="izin_min_lead_days" id="izin_min_lead_days"
+                                value="{{ old('izin_min_lead_days', $policy['izin_min_lead_days'] ?? 1) }}" min="0" max="30" required
+                                class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-300 rounded-xl text-slate-900 text-xs font-mono font-bold focus:outline-none focus:bg-white focus:border-slate-900 transition-all">
+                            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-xs font-semibold text-slate-400 pointer-events-none">Hari Sebelum (H-N)</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="cuti_min_lead_days" class="block text-xs font-semibold text-slate-700 mb-1.5">Minimal Pengajuan Cuti</label>
+                        <div class="relative w-full">
+                            <input type="number" name="cuti_min_lead_days" id="cuti_min_lead_days"
+                                value="{{ old('cuti_min_lead_days', $policy['cuti_min_lead_days'] ?? 7) }}" min="0" max="60" required
+                                class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-300 rounded-xl text-slate-900 text-xs font-mono font-bold focus:outline-none focus:bg-white focus:border-slate-900 transition-all">
+                            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-xs font-semibold text-slate-400 pointer-events-none">Hari Sebelum (H-N)</span>
+                        </div>
+                    </div>
                 </div>
             </div>
 
