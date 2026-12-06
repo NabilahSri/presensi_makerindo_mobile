@@ -48,15 +48,51 @@ class AttendanceService
     }
 
     /**
-     * Ambil pengaturan jam masuk, jam pulang, dan toleransi secara dinamis dari tabel settings.
+     * Ambil pengaturan jam masuk, jam pulang, istirahat, target kerja, dan toleransi secara dinamis dari tabel settings.
      */
     public function getWorkScheduleSettings(): array
     {
+        $workStart = $this->normalizeTime(Setting::getValue('work_start_time', '08:00'), '08:00');
+        $workEnd = $this->normalizeTime(Setting::getValue('work_end_time', '17:00'), '17:00');
+        $breakMinutes = max(0, (int) Setting::getValue('break_duration_minutes', 60));
+        $configuredTarget = max(0, (int) Setting::getValue('daily_work_target_minutes', 0));
+
+        $startDt = Carbon::parse('2026-01-01 '.$workStart.':00');
+        $endDt = Carbon::parse('2026-01-01 '.$workEnd.':00');
+        if ($endDt->lessThanOrEqualTo($startDt)) {
+            $endDt->addDay();
+        }
+        $grossScheduledMinutes = (int) $startDt->diffInMinutes($endDt);
+        $autoTargetMinutes = max(60, $grossScheduledMinutes - $breakMinutes);
+        $targetWorkMinutes = $configuredTarget > 0 ? $configuredTarget : $autoTargetMinutes;
+
         return [
-            'work_start_time' => $this->normalizeTime(Setting::getValue('work_start_time', '08:00'), '08:00'),
-            'work_end_time' => $this->normalizeTime(Setting::getValue('work_end_time', '17:00'), '17:00'),
-            'late_tolerance_minutes' => (int) Setting::getValue('late_tolerance_minutes', 15),
-            'overtime_tolerance_minutes' => (int) Setting::getValue('overtime_tolerance_minutes', 30),
+            'work_start_time' => $workStart,
+            'work_end_time' => $workEnd,
+            'break_duration_minutes' => $breakMinutes,
+            'configured_daily_work_target_minutes' => $configuredTarget,
+            'daily_work_target_minutes' => $targetWorkMinutes,
+            'late_tolerance_minutes' => max(0, (int) Setting::getValue('late_tolerance_minutes', 15)),
+            'overtime_tolerance_minutes' => max(0, (int) Setting::getValue('overtime_tolerance_minutes', 30)),
+        ];
+    }
+
+    /**
+     * Ambil kebijakan operasional WFO, WFH, dan aturan batas waktu pengajuan secara dinamis.
+     */
+    public function getAttendancePolicySettings(): array
+    {
+        return [
+            'wfh_enabled' => Setting::getValue('wfh_enabled', '1') !== '0',
+            'wfh_monthly_quota_days' => max(0, (int) Setting::getValue('wfh_monthly_quota_days', 0)),
+            'wfo_require_geofence' => Setting::getValue('wfo_require_geofence', '1') !== '0',
+            'intern_require_geofence' => Setting::getValue('intern_require_geofence', '0') === '1',
+            'wfo_require_photo' => Setting::getValue('wfo_require_photo', '1') !== '0',
+            'wfh_require_photo' => Setting::getValue('wfh_require_photo', '1') !== '0',
+            'wfh_min_lead_days' => max(0, (int) Setting::getValue('wfh_min_lead_days', 1)),
+            'izin_min_lead_days' => max(0, (int) Setting::getValue('izin_min_lead_days', 1)),
+            'cuti_min_lead_days' => max(0, (int) Setting::getValue('cuti_min_lead_days', 7)),
+            'sakit_auto_approve' => Setting::getValue('sakit_auto_approve', '1') !== '0',
         ];
     }
 
@@ -114,6 +150,115 @@ class AttendanceService
     }
 
     /**
+     * Hitung rincian jam kerja bersih aktual, kekurangan jam kerja, dan kelebihan jam kerja secara adil (dalam menit).
+     */
+    public function calculateWorkHoursMetrics(
+        ?string $timeIn,
+        ?string $timeOut,
+        ?string $baseDate = null,
+        ?Carbon $checkoutTimestamp = null
+    ): array {
+        $schedule = $this->getWorkScheduleSettings();
+        $dateStr = $baseDate ? Carbon::parse($baseDate)->toDateString() : now()->toDateString();
+        $lateMinutes = $this->calculateLateMinutes($timeIn, $dateStr);
+        $targetWorkMinutes = (int) $schedule['daily_work_target_minutes'];
+
+        if (empty($timeIn) || (empty($timeOut) && ! $checkoutTimestamp)) {
+            return [
+                'late_minutes' => $lateMinutes,
+                'target_work_minutes' => $targetWorkMinutes,
+                'gross_minutes' => 0,
+                'break_deducted_minutes' => 0,
+                'work_duration_minutes' => 0,
+                'shortage_minutes' => 0,
+                'overtime_minutes' => 0,
+                'overtime_hours' => 0,
+            ];
+        }
+
+        $normIn = strlen(trim($timeIn)) === 5 ? trim($timeIn).':00' : trim($timeIn);
+        $inDt = Carbon::parse($dateStr.' '.$normIn);
+
+        if ($checkoutTimestamp) {
+            $outDt = $checkoutTimestamp->copy();
+            if ($outDt->lessThan($inDt)) {
+                $outDt = $inDt->copy();
+            }
+        } else {
+            $normOut = strlen(trim((string) $timeOut)) === 5 ? trim((string) $timeOut).':00' : trim((string) $timeOut);
+            $outDt = Carbon::parse($dateStr.' '.$normOut);
+            if ($outDt->lessThan($inDt)) {
+                $outDt->addDay();
+            }
+        }
+
+        $grossMinutes = max(0, (int) $inDt->diffInMinutes($outDt));
+        $breakSetting = (int) $schedule['break_duration_minutes'];
+        // Potongan istirahat hanya berlaku bila durasi hadir cukup panjang agar tidak merugikan karyawan setengah hari
+        $breakDeducted = ($breakSetting > 0 && $grossMinutes > ($breakSetting + 120)) ? $breakSetting : 0;
+        $workDurationMinutes = max(0, $grossMinutes - $breakDeducted);
+
+        $shortageMinutes = max(0, $targetWorkMinutes - $workDurationMinutes);
+        $overtimeMinutes = max(0, $workDurationMinutes - $targetWorkMinutes);
+        $overtimeHours = $this->calculateOvertimeHours($outDt, $dateStr);
+
+        return [
+            'late_minutes' => $lateMinutes,
+            'target_work_minutes' => $targetWorkMinutes,
+            'gross_minutes' => $grossMinutes,
+            'break_deducted_minutes' => $breakDeducted,
+            'work_duration_minutes' => $workDurationMinutes,
+            'shortage_minutes' => $shortageMinutes,
+            'overtime_minutes' => $overtimeMinutes,
+            'overtime_hours' => $overtimeHours,
+        ];
+    }
+
+    /**
+     * Ambil metrik jam kerja dari record Attendance (mendukung record lama dengan fallback hitung dinamis).
+     */
+    public function resolveWorkMetrics(Attendance $attendance): array
+    {
+        $schedule = $this->getWorkScheduleSettings();
+        $dateStr = $attendance->date ? Carbon::parse($attendance->date)->toDateString() : now()->toDateString();
+
+        $lateMinutes = (int) ($attendance->late_minutes ?? 0);
+        if ($lateMinutes === 0 && $attendance->is_late && ! empty($attendance->time_in)) {
+            $lateMinutes = $this->calculateLateMinutes($attendance->time_in, $dateStr);
+        }
+
+        if (! empty($attendance->time_in) && ! empty($attendance->time_out)) {
+            if ((int) ($attendance->work_duration_minutes ?? 0) > 0) {
+                return [
+                    'late_minutes' => $lateMinutes,
+                    'target_work_minutes' => (int) $schedule['daily_work_target_minutes'],
+                    'work_duration_minutes' => (int) $attendance->work_duration_minutes,
+                    'shortage_minutes' => (int) ($attendance->shortage_minutes ?? 0),
+                    'overtime_minutes' => (int) ($attendance->overtime_minutes ?? 0),
+                    'overtime_hours' => (int) ($attendance->overtime_hours ?? 0),
+                ];
+            }
+
+            $computed = $this->calculateWorkHoursMetrics($attendance->time_in, $attendance->time_out, $dateStr);
+            $computed['late_minutes'] = $lateMinutes;
+            if ((int) ($attendance->overtime_hours ?? 0) > 0 && $computed['overtime_minutes'] === 0) {
+                $computed['overtime_hours'] = (int) $attendance->overtime_hours;
+            }
+
+            return $computed;
+        }
+
+        return [
+            'late_minutes' => $lateMinutes,
+            'target_work_minutes' => (int) $schedule['daily_work_target_minutes'],
+            'work_duration_minutes' => 0,
+            'shortage_minutes' => 0,
+            'overtime_minutes' => (int) ($attendance->overtime_minutes ?? 0),
+            'overtime_hours' => (int) ($attendance->overtime_hours ?? 0),
+        ];
+    }
+
+    /**
      * Catat presensi berbasis lokasi GPS & Foto:
      * - Magang: presensi harian via GPS & Foto.
      * - Karyawan WFA / Tugas Luar: via GPS & Foto (bebas radius).
@@ -136,6 +281,7 @@ class AttendanceService
         $timeString = $now->format('H:i:s');
 
         $office = $this->getOfficeSettings();
+        $policy = $this->getAttendancePolicySettings();
         $distance = $this->calculateDistance($latitude, $longitude, $office['latitude'], $office['longitude']);
         $isWithinRadius = ($distance <= $office['radius']);
 
@@ -147,14 +293,17 @@ class AttendanceService
         if ($presenceType === 'TUGAS_LUAR') {
             $determinedStatus = 'TUGAS_LUAR';
         } elseif ($isIntern) {
-            // Anak magang presensi menggunakan location
             if ($presenceType === 'WFA') {
                 $determinedStatus = 'WFA';
             } elseif ($presenceType === 'INTERN_MOBILE') {
-                // Presensi harian magang via kamera & GPS tanpa pembatasan radius
+                if ($policy['intern_require_geofence'] && ! $isWithinRadius) {
+                    throw ValidationException::withMessages([
+                        'location' => "Presensi Kantor Magang ditolak: Anda terdeteksi berada di luar area kantor ({$distance} meter dari kantor, batas radius {$office['radius']} meter).",
+                    ]);
+                }
                 $determinedStatus = 'HADIR_ON_SITE';
             } elseif ($presenceType === 'ON_SITE') {
-                if (! $isWithinRadius) {
+                if ($policy['wfo_require_geofence'] && ! $isWithinRadius) {
                     throw ValidationException::withMessages([
                         'location' => "Presensi Kantor ditolak: Anda terdeteksi berada di luar area kantor ({$distance} meter dari kantor, batas radius {$office['radius']} meter). Silakan lakukan presensi saat tiba di kantor atau pilih WFA.",
                     ]);
@@ -169,8 +318,7 @@ class AttendanceService
             if ($presenceType === 'WFA') {
                 $determinedStatus = 'WFA';
             } elseif ($presenceType === 'ON_SITE') {
-                // Karyawan hadir langsung di kantor (validasi radius GPS kantor)
-                if (! $isWithinRadius) {
+                if ($policy['wfo_require_geofence'] && ! $isWithinRadius) {
                     throw ValidationException::withMessages([
                         'location' => "Presensi Kantor ditolak: Posisi Anda berada di luar radius kantor ({$distance} meter dari kantor, batas toleransi {$office['radius']} meter). Pastikan Anda berada di area kantor atau pilih opsi WFA jika bekerja dari luar kantor.",
                     ]);
@@ -200,6 +348,7 @@ class AttendanceService
         if (! $attendance || ! $attendance->time_in) {
             // --- PROSES PRESENSI MASUK ---
             $isLate = $this->isLateAt($now);
+            $lateMinutes = $isLate ? $this->calculateLateMinutes($timeString, $today) : 0;
 
             $attendance = Attendance::updateOrCreate(
                 [
@@ -213,6 +362,10 @@ class AttendanceService
                     'latitude' => $latitude,
                     'longitude' => $longitude,
                     'is_late' => $isLate,
+                    'late_minutes' => $lateMinutes,
+                    'work_duration_minutes' => 0,
+                    'shortage_minutes' => 0,
+                    'overtime_minutes' => 0,
                     'overtime_hours' => 0,
                 ]
             );
@@ -237,19 +390,31 @@ class AttendanceService
 
         if ($attendance->time_out === null) {
             // --- PROSES PRESENSI PULANG ---
-            $overtimeHours = $this->calculateOvertimeHours($now);
+            $attDate = $attendance->date ? Carbon::parse($attendance->date)->toDateString() : $today;
+            $metrics = $this->calculateWorkHoursMetrics($attendance->time_in, $timeString, $attDate, $now);
 
             $attendance->update([
                 'time_out' => $timeString,
-                'overtime_hours' => $overtimeHours,
+                'work_duration_minutes' => $metrics['work_duration_minutes'],
+                'shortage_minutes' => $metrics['shortage_minutes'],
+                'overtime_minutes' => $metrics['overtime_minutes'],
+                'overtime_hours' => $metrics['overtime_hours'],
             ]);
 
-            $message = "Presensi Pulang berhasil dicatat pada {$timeString} WIB.".($overtimeHours > 0 ? " Lembur dihitung: {$overtimeHours} jam." : '');
+            $durationText = Attendance::formatMinutes($metrics['work_duration_minutes']);
+            $extraInfo = " Durasi kerja: {$durationText}.";
+            if ($metrics['shortage_minutes'] > 0) {
+                $extraInfo .= ' Kurang: '.Attendance::formatMinutes($metrics['shortage_minutes']).'.';
+            } elseif ($metrics['overtime_minutes'] > 0) {
+                $extraInfo .= ' Kelebihan: '.Attendance::formatMinutes($metrics['overtime_minutes']).'.';
+            }
+
+            $message = "Presensi Pulang berhasil dicatat pada {$timeString} WIB.{$extraInfo}";
 
             return [
                 'status' => 'success',
                 'action' => 'check_out',
-                'attendance' => $attendance,
+                'attendance' => $attendance->fresh(),
                 'distance' => $distance,
                 'is_within_radius' => $isWithinRadius,
                 'message' => $message,

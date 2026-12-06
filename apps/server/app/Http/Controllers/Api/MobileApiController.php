@@ -313,6 +313,9 @@ class MobileApiController extends Controller
         $todayLeaveStatus = $approvedNonWorkingLeaveToday?->type
             ?? ($isOnLeaveToday ? $attendance?->status : null);
 
+        $policySettings = $this->attendanceService->getAttendancePolicySettings();
+        $workSchedule = $this->attendanceService->getWorkScheduleSettings();
+
         $isIntern = $user->employment_type === 'INTERN';
         $canMobileCheckIn = ! $hasCheckedIn && ! $isOnLeaveToday && ($isIntern || $hasApprovedWfaToday || $hasApprovedTugasLuarToday);
         $canOnsiteCheckIn = ! $hasCheckedIn && ! $isOnLeaveToday && ! $isIntern && ! $hasApprovedWfaToday && ! $hasApprovedTugasLuarToday;
@@ -346,24 +349,7 @@ class MobileApiController extends Controller
             ] : null,
             'can_mobile_checkin' => $canMobileCheckIn,
             'can_onsite_checkin' => $canOnsiteCheckIn,
-            'attendance' => $attendance ? [
-                'id' => $attendance->id,
-                'date' => $attendanceDate,
-                'time_in' => $attendance->time_in,
-                'time_out' => $attendance->time_out,
-                'status' => $attendance->status,
-                'method' => $attendance->method,
-                'is_late' => (bool) $attendance->is_late,
-                'overtime_hours' => (int) $attendance->overtime_hours,
-                'latitude' => $attendance->latitude ? (float) $attendance->latitude : null,
-                'longitude' => $attendance->longitude ? (float) $attendance->longitude : null,
-                'face_image_path' => $attendance->face_image_path,
-                'face_image_url' => $attendance->face_image_url,
-                'checkout_latitude' => $attendance->checkout_latitude ? (float) $attendance->checkout_latitude : null,
-                'checkout_longitude' => $attendance->checkout_longitude ? (float) $attendance->checkout_longitude : null,
-                'checkout_face_image_path' => $attendance->checkout_face_image_path,
-                'checkout_face_image_url' => $attendance->checkout_face_image_url,
-            ] : null,
+            'attendance' => $attendance ? $this->formatAttendancePayload($attendance) : null,
             'daily_report' => [
                 'has_morning_report' => $hasMorningReport,
                 'has_evening_report' => $hasEveningReport,
@@ -372,17 +358,56 @@ class MobileApiController extends Controller
                 'evening_submitted_at' => $activeDailyReport?->evening_submitted_at,
             ],
             'office' => $officeSettings,
-            'work_schedule' => $this->attendanceService->getWorkScheduleSettings(),
+            'work_schedule' => $workSchedule,
+            'attendance_policy' => $policySettings,
         ]);
+    }
+
+    private function formatAttendancePayload(Attendance $attendance): array
+    {
+        $metrics = $this->attendanceService->resolveWorkMetrics($attendance);
+        $attendanceDate = $attendance->date ? Carbon::parse($attendance->date)->toDateString() : now()->toDateString();
+
+        return [
+            'id' => $attendance->id,
+            'date' => $attendanceDate,
+            'time_in' => $attendance->time_in,
+            'time_out' => $attendance->time_out,
+            'status' => $attendance->status,
+            'method' => $attendance->method,
+            'is_late' => (bool) $attendance->is_late,
+            'late_minutes' => $metrics['late_minutes'],
+            'work_duration_minutes' => $metrics['work_duration_minutes'],
+            'target_work_minutes' => $metrics['target_work_minutes'],
+            'shortage_minutes' => $metrics['shortage_minutes'],
+            'overtime_minutes' => $metrics['overtime_minutes'],
+            'overtime_hours' => $metrics['overtime_hours'],
+            'latitude' => $attendance->latitude ? (float) $attendance->latitude : null,
+            'longitude' => $attendance->longitude ? (float) $attendance->longitude : null,
+            'face_image_path' => $attendance->face_image_path,
+            'face_image_url' => $attendance->face_image_url,
+            'checkout_latitude' => $attendance->checkout_latitude ? (float) $attendance->checkout_latitude : null,
+            'checkout_longitude' => $attendance->checkout_longitude ? (float) $attendance->checkout_longitude : null,
+            'checkout_face_image_path' => $attendance->checkout_face_image_path,
+            'checkout_face_image_url' => $attendance->checkout_face_image_url,
+        ];
     }
 
     public function attendanceWfaCheckIn(Request $request): JsonResponse
     {
+        $policy = $this->attendanceService->getAttendancePolicySettings();
+        $requestedTypeForValidation = strtoupper((string) $request->input('presence_type', ''));
+        $requiresPhotoForValidation = match ($requestedTypeForValidation) {
+            'WFA', 'WFH' => $policy['wfh_require_photo'],
+            'ON_SITE', 'TUGAS_LUAR' => $policy['wfo_require_photo'],
+            default => $policy['wfh_require_photo'] || $policy['wfo_require_photo'],
+        };
+
         $validated = $request->validate([
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
             'presence_type' => 'nullable|in:WFA,WFH,ON_SITE,TUGAS_LUAR,AUTO',
-            'face_image' => 'required|file|mimes:jpg,jpeg,png,webp|max:5120',
+            'face_image' => ($requiresPhotoForValidation ? 'required' : 'nullable').'|file|mimes:jpg,jpeg,png,webp|max:5120',
             'notes' => 'nullable|string|max:255',
         ]);
 
@@ -438,6 +463,13 @@ class MobileApiController extends Controller
         $isIntern = $user->employment_type === 'INTERN';
         $requestedType = strtoupper((string) ($validated['presence_type'] ?? ''));
 
+        if (in_array($requestedType, ['WFA', 'WFH'], true) && ! $policy['wfh_enabled']) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Presensi WFA/WFH saat ini dinonaktifkan oleh Super Admin. Silakan lakukan presensi Kantor (ON_SITE).',
+            ], 422);
+        }
+
         // Karyawan (KARTAP/PKWT) tanpa izin WFA/TUGAS_LUAR APPROVED melakukan presensi kantor (ON_SITE)
         // menggunakan GPS & Foto dengan validasi radius kantor ketat di AttendanceService.
         $isOnsiteOfficeCheckIn = ! $isIntern && $requestedType === 'ON_SITE';
@@ -476,11 +508,23 @@ class MobileApiController extends Controller
             $effectivePresenceType = 'ON_SITE';
         } elseif ($hasApprovedTugasLuarToday && ($isTugasLuarRequested || ! $hasApprovedWfaToday)) {
             $effectivePresenceType = 'TUGAS_LUAR';
-        } elseif ($hasApprovedWfaToday) {
+        } elseif ($hasApprovedWfaToday && $policy['wfh_enabled']) {
             $effectivePresenceType = 'WFA';
         } else {
-            // Magang (INTERN) presensi harian via kamera & GPS tanpa batasan radius
+            // Magang (INTERN) presensi harian via kamera & GPS
             $effectivePresenceType = 'INTERN_MOBILE';
+        }
+
+        $requiresPhoto = in_array($effectivePresenceType, ['WFA'], true)
+            ? $policy['wfh_require_photo']
+            : $policy['wfo_require_photo'];
+
+        if ($requiresPhoto && ! $request->hasFile('face_image')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Foto selfie wajah wajib diambil sesuai kebijakan presensi yang berlaku.',
+                'errors' => ['face_image' => ['Foto selfie wajah wajib diunggah.']],
+            ], 422);
         }
 
         $result = $this->attendanceService->recordLocationAttendance(
@@ -508,7 +552,7 @@ class MobileApiController extends Controller
             'message' => $result['message'],
             'distance_meters' => $result['distance'],
             'is_within_radius' => $result['is_within_radius'],
-            'attendance' => $attendance,
+            'attendance' => $this->formatAttendancePayload($attendance),
         ], 201);
     }
 
@@ -546,10 +590,14 @@ class MobileApiController extends Controller
             ], 422);
         }
 
+        $policy = $this->attendanceService->getAttendancePolicySettings();
+        $isWfhCheckout = in_array($attendance->status, ['WFA'], true);
+        $requiresPhoto = $isWfhCheckout ? $policy['wfh_require_photo'] : $policy['wfo_require_photo'];
+
         $validated = $request->validate([
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
-            'face_image' => 'required|file|mimes:jpg,jpeg,png,webp|max:5120',
+            'face_image' => ($requiresPhoto ? 'required' : 'nullable').'|file|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
         $latitude = (float) $validated['latitude'];
@@ -564,7 +612,11 @@ class MobileApiController extends Controller
         $isWithinRadius = $distance <= $office['radius'];
 
         $isIntern = $user->employment_type === 'INTERN';
-        $requiresOfficeGeofence = ! $isIntern && $attendance->status === 'HADIR_ON_SITE';
+        $requiresOfficeGeofence = ($attendance->status === 'HADIR_ON_SITE')
+            && (
+                (! $isIntern && $policy['wfo_require_geofence'])
+                || ($isIntern && $policy['intern_require_geofence'])
+            );
 
         if ($requiresOfficeGeofence && ! $isWithinRadius) {
             return response()->json([
@@ -580,26 +632,50 @@ class MobileApiController extends Controller
             ], 422);
         }
 
-        $checkoutFacePath = $request->file('face_image')->store('faces-checkout/'.now()->format('Y-m'), 'public');
+        $checkoutFacePath = $request->hasFile('face_image')
+            ? $request->file('face_image')->store('faces-checkout/'.now()->format('Y-m'), 'public')
+            : null;
 
         $now = now();
-        $overtimeHours = $this->attendanceService->calculateOvertimeHours($now, $attendanceDate);
+        $metrics = $this->attendanceService->calculateWorkHoursMetrics(
+            $attendance->time_in,
+            $now->format('H:i:s'),
+            $attendanceDate,
+            $now
+        );
 
-        $attendance->update([
+        $updatePayload = [
             'time_out' => $now->format('H:i:s'),
-            'overtime_hours' => $overtimeHours,
-            'checkout_face_image_path' => $checkoutFacePath,
+            'work_duration_minutes' => $metrics['work_duration_minutes'],
+            'shortage_minutes' => $metrics['shortage_minutes'],
+            'overtime_minutes' => $metrics['overtime_minutes'],
+            'overtime_hours' => $metrics['overtime_hours'],
             'checkout_latitude' => $latitude,
             'checkout_longitude' => $longitude,
-        ]);
+        ];
+        if ($checkoutFacePath) {
+            $updatePayload['checkout_face_image_path'] = $checkoutFacePath;
+        }
+        $attendance->update($updatePayload);
+
+        $durationText = Attendance::formatMinutes($metrics['work_duration_minutes']);
+        $extraNote = " Total kerja bersih: {$durationText}.";
+        if ($metrics['shortage_minutes'] > 0) {
+            $extraNote .= ' Kekurangan: '.Attendance::formatMinutes($metrics['shortage_minutes']).'.';
+        } elseif ($metrics['overtime_minutes'] > 0) {
+            $extraNote .= ' Kelebihan: '.Attendance::formatMinutes($metrics['overtime_minutes']).'.';
+        }
 
         return response()->json([
             'success' => true,
-            'message' => "Presensi pulang berhasil dicatat pada pukul {$now->format('H:i')} WIB.".($overtimeHours > 0 ? " Lembur tercatat: {$overtimeHours} jam." : ''),
-            'overtime_hours' => $overtimeHours,
+            'message' => "Presensi pulang berhasil dicatat pada pukul {$now->format('H:i')} WIB.{$extraNote}",
+            'work_duration_minutes' => $metrics['work_duration_minutes'],
+            'shortage_minutes' => $metrics['shortage_minutes'],
+            'overtime_minutes' => $metrics['overtime_minutes'],
+            'overtime_hours' => $metrics['overtime_hours'],
             'distance_meters' => $distance,
             'is_within_radius' => $isWithinRadius,
-            'attendance' => $attendance->fresh(),
+            'attendance' => $this->formatAttendancePayload($attendance->fresh()),
         ]);
     }
 
@@ -615,6 +691,9 @@ class MobileApiController extends Controller
             ->orderBy('date', 'desc')
             ->get();
 
+        $formattedRecords = $records->map(fn (Attendance $att) => $this->formatAttendancePayload($att))->values();
+        $schedule = $this->attendanceService->getWorkScheduleSettings();
+
         $summary = [
             'month' => $month,
             'year' => $year,
@@ -627,13 +706,18 @@ class MobileApiController extends Controller
             'izin' => $records->where('status', 'IZIN')->count(),
             'alpha' => $records->where('status', 'ALPHA')->count(),
             'late_count' => $records->where('is_late', true)->count(),
-            'total_overtime_hours' => (int) $records->sum('overtime_hours'),
+            'total_late_minutes' => (int) $formattedRecords->sum('late_minutes'),
+            'total_work_minutes' => (int) $formattedRecords->sum('work_duration_minutes'),
+            'total_shortage_minutes' => (int) $formattedRecords->sum('shortage_minutes'),
+            'total_overtime_minutes' => (int) $formattedRecords->sum('overtime_minutes'),
+            'total_overtime_hours' => (int) $formattedRecords->sum('overtime_hours'),
+            'target_work_minutes_per_day' => (int) $schedule['daily_work_target_minutes'],
         ];
 
         return response()->json([
             'success' => true,
             'summary' => $summary,
-            'data' => $records,
+            'data' => $formattedRecords,
         ]);
     }
 
@@ -835,6 +919,7 @@ class MobileApiController extends Controller
     private function validateLeavePolicy(User $user, string $type, Carbon $startDate, Carbon $endDate, ?string $ignoreLeaveId = null): ?JsonResponse
     {
         $today = now()->startOfDay();
+        $policy = $this->attendanceService->getAttendancePolicySettings();
 
         $overlappingLeave = LeaveRequest::where('user_id', $user->id)
             ->when($ignoreLeaveId, fn ($q) => $q->where('id', '!=', $ignoreLeaveId))
@@ -858,30 +943,72 @@ class MobileApiController extends Controller
             ], 422);
         }
 
+        if ($type === 'WFA') {
+            if (! $policy['wfh_enabled']) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Pengajuan WFA/WFH saat ini sedang dinonaktifkan oleh manajemen.',
+                    'errors' => ['type' => ['Fitur pengajuan WFA/WFH sedang dinonaktifkan.']],
+                ], 422);
+            }
+
+            $quota = (int) $policy['wfh_monthly_quota_days'];
+            if ($quota > 0) {
+                $requestedDays = (int) $startDate->diffInDays($endDate) + 1;
+                $monthStart = $startDate->copy()->startOfMonth()->toDateString();
+                $monthEnd = $startDate->copy()->endOfMonth()->toDateString();
+                $usedDays = LeaveRequest::where('user_id', $user->id)
+                    ->when($ignoreLeaveId, fn ($q) => $q->where('id', '!=', $ignoreLeaveId))
+                    ->where('type', 'WFA')
+                    ->whereIn('status', ['APPROVED', 'PENDING'])
+                    ->whereDate('start_date', '<=', $monthEnd)
+                    ->whereDate('end_date', '>=', $monthStart)
+                    ->get()
+                    ->sum(function (LeaveRequest $lv) use ($startDate) {
+                        $s = Carbon::parse($lv->start_date)->max($startDate->copy()->startOfMonth());
+                        $e = Carbon::parse($lv->end_date)->min($startDate->copy()->endOfMonth());
+
+                        return $e->gte($s) ? ((int) $s->diffInDays($e) + 1) : 0;
+                    });
+
+                if (($usedDays + $requestedDays) > $quota) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Kuota WFA/WFH bulan ini melebihi batas ({$usedDays}/{$quota} hari terpakai, pengajuan {$requestedDays} hari).",
+                        'errors' => [
+                            'start_date' => ["Kuota WFA/WFH bulanan maksimal {$quota} hari."],
+                        ],
+                    ], 422);
+                }
+            }
+        }
+
         if ($type === 'CUTI') {
-            $minStart = $today->copy()->addDays(7);
+            $leadDays = (int) $policy['cuti_min_lead_days'];
+            $minStart = $today->copy()->addDays($leadDays);
             if ($startDate->lt($minStart)) {
                 $minFormatted = $minStart->translatedFormat('d M Y');
 
                 return response()->json([
                     'success' => false,
-                    'message' => "Pengajuan Cuti harus dilakukan minimal 7 hari (1 minggu) sebelumnya. Tanggal mulai paling cepat adalah {$minFormatted}.",
+                    'message' => "Pengajuan Cuti harus dilakukan minimal {$leadDays} hari sebelumnya. Tanggal mulai paling cepat adalah {$minFormatted}.",
                     'errors' => [
-                        'start_date' => ["Pengajuan Cuti minimal 7 hari sebelumnya (mulai {$minStart->toDateString()})."],
+                        'start_date' => ["Pengajuan Cuti minimal {$leadDays} hari sebelumnya (mulai {$minStart->toDateString()})."],
                     ],
                 ], 422);
             }
         } elseif (in_array($type, ['IZIN', 'WFA'], true)) {
-            $minStart = $today->copy()->addDay();
+            $leadDays = $type === 'WFA' ? (int) $policy['wfh_min_lead_days'] : (int) $policy['izin_min_lead_days'];
+            $minStart = $today->copy()->addDays($leadDays);
             $label = $type === 'WFA' ? 'WFA/WFH' : 'Izin';
             if ($startDate->lt($minStart)) {
                 $minFormatted = $minStart->translatedFormat('d M Y');
 
                 return response()->json([
                     'success' => false,
-                    'message' => "Pengajuan {$label} harus dilakukan minimal 1 hari sebelumnya. Tanggal mulai paling cepat adalah {$minFormatted}.",
+                    'message' => "Pengajuan {$label} harus dilakukan minimal {$leadDays} hari sebelumnya. Tanggal mulai paling cepat adalah {$minFormatted}.",
                     'errors' => [
-                        'start_date' => ["Pengajuan {$label} minimal 1 hari sebelumnya (mulai {$minStart->toDateString()})."],
+                        'start_date' => ["Pengajuan {$label} minimal {$leadDays} hari sebelumnya (mulai {$minStart->toDateString()})."],
                     ],
                 ], 422);
             }
@@ -949,7 +1076,8 @@ class MobileApiController extends Controller
             $attachmentPath = $request->file('attachment')->store('leave-attachments/'.now()->format('Y-m'), 'public');
         }
 
-        $isAutoApproved = $type === 'SAKIT';
+        $policy = $this->attendanceService->getAttendancePolicySettings();
+        $isAutoApproved = $type === 'SAKIT' && $policy['sakit_auto_approve'];
 
         $leave = LeaveRequest::create([
             'user_id' => $user->id,
@@ -1027,7 +1155,8 @@ class MobileApiController extends Controller
             $attachmentPath = $request->file('attachment')->store('leave-attachments/'.now()->format('Y-m'), 'public');
         }
 
-        $isAutoApproved = $type === 'SAKIT';
+        $policy = $this->attendanceService->getAttendancePolicySettings();
+        $isAutoApproved = $type === 'SAKIT' && $policy['sakit_auto_approve'];
 
         $leaveRequest->update([
             'type' => $type,

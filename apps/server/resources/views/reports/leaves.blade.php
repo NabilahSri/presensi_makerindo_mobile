@@ -7,46 +7,102 @@
 @section('content')
     <div class="w-full space-y-6">
 
-        <!-- 5 KPI Summary Cards -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 print:grid-cols-5">
-            <!-- Total Pengajuan -->
-            <div class="bg-white/95 p-5 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Pengajuan</span>
-                <div class="text-2xl font-extrabold text-slate-900 font-mono mt-2">{{ $stats['total'] }}</div>
-                <span class="text-[10px] text-slate-500 mt-1">Cuti, Izin, Sakit & WFA</span>
-            </div>
+        @php
+            $statusCards = [
+                [
+                    'label' => 'Total Pengajuan',
+                    'value' => $stats['total'],
+                    'caption' => 'Seluruh permohonan periode ini',
+                    'dot' => 'bg-slate-400',
+                    'valueClass' => 'text-slate-900',
+                ],
+                [
+                    'label' => 'Disetujui',
+                    'value' => $stats['approved'],
+                    'caption' => 'Presensi sinkron otomatis',
+                    'dot' => 'bg-emerald-500',
+                    'valueClass' => 'text-emerald-700',
+                ],
+                [
+                    'label' => 'Menunggu',
+                    'value' => $stats['pending'],
+                    'caption' => 'Perlu keputusan atasan',
+                    'dot' => 'bg-amber-500',
+                    'valueClass' => 'text-amber-700',
+                ],
+                [
+                    'label' => 'Ditolak',
+                    'value' => $stats['rejected'],
+                    'caption' => 'Permohonan tidak disetujui',
+                    'dot' => 'bg-rose-500',
+                    'valueClass' => 'text-rose-700',
+                ],
+            ];
 
-            <!-- Disetujui -->
-            <div class="bg-white/95 p-5 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Disetujui</span>
-                <div class="text-2xl font-extrabold text-emerald-600 font-mono mt-2">{{ $stats['approved'] }}</div>
-                <span class="text-[10px] text-slate-500 mt-1">Presensi sinkron otomatis</span>
-            </div>
+            $compositionItems = [
+                ['label' => 'WFA', 'desc' => 'Kerja jarak jauh', 'count' => (int) ($stats['wfa_count'] ?? 0), 'dot' => 'bg-sky-500', 'bar' => 'bg-sky-500'],
+                ['label' => 'Tugas Luar', 'desc' => 'Kunjungan / dinas', 'count' => (int) ($stats['tugas_luar_count'] ?? 0), 'dot' => 'bg-indigo-500', 'bar' => 'bg-indigo-500'],
+                ['label' => 'Cuti', 'desc' => 'Cuti tahunan / khusus', 'count' => (int) ($stats['cuti_count'] ?? 0), 'dot' => 'bg-violet-500', 'bar' => 'bg-violet-500'],
+                ['label' => 'Sakit', 'desc' => 'Izin sakit', 'count' => (int) ($stats['sakit_count'] ?? 0), 'dot' => 'bg-amber-500', 'bar' => 'bg-amber-500'],
+                ['label' => 'Izin', 'desc' => 'Keperluan pribadi', 'count' => (int) ($stats['izin_count'] ?? 0), 'dot' => 'bg-slate-500', 'bar' => 'bg-slate-400'],
+            ];
+            $compositionTotal = max(1, (int) $stats['total']);
+        @endphp
 
-            <!-- Menunggu Tinjauan -->
-            <div class="bg-white/95 p-5 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-amber-600">Menunggu</span>
-                <div class="text-2xl font-extrabold text-amber-600 font-mono mt-2">{{ $stats['pending'] }}</div>
-                <span class="text-[10px] text-slate-500 mt-1">Perlu keputusan atasan</span>
-            </div>
-
-            <!-- Ditolak -->
-            <div class="bg-white/95 p-5 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-rose-600">Ditolak</span>
-                <div class="text-2xl font-extrabold text-rose-600 font-mono mt-2">{{ $stats['rejected'] }}</div>
-                <span class="text-[10px] text-slate-500 mt-1">Permohonan tidak disetujui</span>
-            </div>
-
-            <!-- Breakdown Tipe -->
-            <div class="bg-white/95 p-5 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-sky-600">Komposisi Pengajuan</span>
-                <div class="text-xs font-mono font-bold text-slate-700 mt-2 space-y-0.5">
-                    <div>WFA / Tugas Luar: <span class="text-sky-600 font-extrabold">{{ $stats['wfa_count'] + ($stats['tugas_luar_count'] ?? 0) }}</span></div>
-                    <div>Cuti / Sakit / Izin: <span
-                            class="text-indigo-600 font-extrabold">{{ ($stats['cuti_count'] ?? 0) + $stats['sakit_count'] + $stats['izin_count'] }}</span>
+        <!-- Ringkasan Status Pengajuan (4 Kartu Simetris) -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 print:grid-cols-4">
+            @foreach ($statusCards as $card)
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-1.5 h-1.5 rounded-full shrink-0 {{ $card['dot'] }}"></span>
+                            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                {{ $card['label'] }}
+                            </span>
+                        </div>
+                        <div class="text-2xl font-bold font-mono tabular-nums mt-2.5 {{ $card['valueClass'] }}">
+                            {{ $card['value'] }}
+                        </div>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-3 pt-2.5 border-t border-slate-100">
+                        {{ $card['caption'] }}
                     </div>
                 </div>
-                <span class="text-[10px] text-slate-400 mt-1">Distribusi jenis permohonan</span>
+            @endforeach
+        </div>
+
+        <!-- Komposisi Pengajuan Berdasarkan Jenis -->
+        <div class="bg-white rounded-2xl border border-slate-200 px-5 py-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div class="flex items-baseline gap-2.5">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Komposisi Pengajuan</h2>
+                    <span class="text-[11px] text-slate-500">Distribusi jenis permohonan</span>
+                </div>
+                @if ($stats['total'] > 0)
+                    <div class="flex h-1.5 w-full sm:w-52 rounded-full bg-slate-100 overflow-hidden gap-px" aria-hidden="true">
+                        @foreach ($compositionItems as $item)
+                            @if ($item['count'] > 0)
+                                <div class="h-full {{ $item['bar'] }}"
+                                    style="width: {{ round(($item['count'] / $compositionTotal) * 100, 1) }}%"></div>
+                            @endif
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-0 pt-3 sm:divide-x sm:divide-slate-100">
+                @foreach ($compositionItems as $item)
+                    <div class="{{ $loop->first ? 'sm:pr-4' : ($loop->last ? 'sm:pl-4' : 'sm:px-4') }}">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-1.5 h-1.5 rounded-full shrink-0 {{ $item['dot'] }}"></span>
+                            <span class="text-[11px] font-semibold text-slate-600">{{ $item['label'] }}</span>
+                        </div>
+                        <div class="mt-1 flex items-baseline gap-2">
+                            <span class="text-lg font-bold font-mono tabular-nums text-slate-900">{{ $item['count'] }}</span>
+                            <span class="text-[11px] text-slate-400 truncate">{{ $item['desc'] }}</span>
+                        </div>
+                    </div>
+                @endforeach
             </div>
         </div>
 

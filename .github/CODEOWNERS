@@ -1,0 +1,15 @@
+# Default owner & fullstack maintainer untuk seluruh file.
+*                                       @NabilahSri @muhamadhabilputrawan
+
+# Area sensitif keamanan, CI/CD, migrasi, & dependensi: wajib review owner/maintainer.
+/.github/                               @NabilahSri @muhamadhabilputrawan
+/.githooks/                             @NabilahSri @muhamadhabilputrawan
+/apps/server/config/                    @NabilahSri @muhamadhabilputrawan
+/apps/server/database/migrations/       @NabilahSri @muhamadhabilputrawan
+/apps/server/app/Http/Middleware/       @NabilahSri @muhamadhabilputrawan
+/apps/server/routes/                    @NabilahSri @muhamadhabilputrawan
+/apps/server/composer.json              @NabilahSri @muhamadhabilputrawan
+/apps/server/composer.lock              @NabilahSri @muhamadhabilputrawan
+/apps/server/package.json               @NabilahSri @muhamadhabilputrawan
+/apps/server/package-lock.json          @NabilahSri @muhamadhabilputrawan
+/package.json                           @NabilahSri @muhamadhabilputrawan
