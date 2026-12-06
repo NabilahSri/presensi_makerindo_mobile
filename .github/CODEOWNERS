@@ -1,0 +1,11 @@
+# Default owner & fullstack maintainer untuk seluruh file mobile.
+*                                       @NabilahSri @muhamadhabilputrawan
+
+# Area sensitif keamanan, CI/CD, native config, & dependensi: wajib review owner/maintainer.
+/.github/                               @NabilahSri @muhamadhabilputrawan
+/.githooks/                             @NabilahSri @muhamadhabilputrawan
+/android/                               @NabilahSri @muhamadhabilputrawan
+/ios/                                   @NabilahSri @muhamadhabilputrawan
+/lib/services/                          @NabilahSri @muhamadhabilputrawan
+/pubspec.yaml                           @NabilahSri @muhamadhabilputrawan
+/pubspec.lock                           @NabilahSri @muhamadhabilputrawan

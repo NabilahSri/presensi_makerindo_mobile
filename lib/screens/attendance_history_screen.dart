@@ -12,7 +12,8 @@ class AttendanceHistoryScreen extends StatefulWidget {
   const AttendanceHistoryScreen({super.key, required this.auth});
 
   @override
-  State<AttendanceHistoryScreen> createState() => _AttendanceHistoryScreenState();
+  State<AttendanceHistoryScreen> createState() =>
+      _AttendanceHistoryScreenState();
 }
 
 class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen>
@@ -49,7 +50,10 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen>
       _error = null;
     });
     try {
-      final data = await widget.auth.api.getAttendanceHistory(month: _month, year: _year);
+      final data = await widget.auth.api.getAttendanceHistory(
+        month: _month,
+        year: _year,
+      );
       if (mounted) {
         setState(() {
           _history = data;
@@ -97,7 +101,10 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen>
                     initialValue: _month,
                     decoration: const InputDecoration(
                       labelText: 'Bulan',
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                     ),
                     items: List.generate(
                       12,
@@ -121,10 +128,15 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen>
                     initialValue: _year,
                     decoration: const InputDecoration(
                       labelText: 'Tahun',
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                     ),
                     items: years
-                        .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+                        .map(
+                          (y) => DropdownMenuItem(value: y, child: Text('$y')),
+                        )
                         .toList(),
                     onChanged: (v) {
                       if (v != null) {
@@ -139,38 +151,40 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen>
           ),
           Expanded(
             child: _loading
-                ? const ChronoLoadingState(message: 'Memuat rekap presensi bulanan...')
+                ? const ChronoLoadingState(
+                    message: 'Memuat rekap presensi bulanan...',
+                  )
                 : _error != null
-                    ? ChronoErrorState(
-                        title: 'Gagal Memuat Riwayat',
-                        message: _error!,
-                        onRetry: _load,
-                      )
-                    : RefreshIndicator(
-                        color: ChronoColors.sky,
-                        onRefresh: _load,
-                        child: ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-                          children: [
-                            _buildSummaryCard(_history!),
-                            const SizedBox(height: 16),
-                            if (_history!.records.isEmpty)
-                              ChronoEmptyState(
-                                icon: Icons.event_busy_outlined,
-                                title: 'Belum Ada Catatan Presensi',
-                                description:
-                                    'Tidak ada log kehadiran pada ${ChronoFormat.monthName(_month)} $_year.',
-                              )
-                            else
-                              ..._history!.records.map(
-                                (r) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: _AttendanceLogCard(record: r),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
+                ? ChronoErrorState(
+                    title: 'Gagal Memuat Riwayat',
+                    message: _error!,
+                    onRetry: _load,
+                  )
+                : RefreshIndicator(
+                    color: ChronoColors.sky,
+                    onRefresh: _load,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                      children: [
+                        _buildSummaryCard(_history!),
+                        const SizedBox(height: 16),
+                        if (_history!.records.isEmpty)
+                          ChronoEmptyState(
+                            icon: Icons.event_busy_outlined,
+                            title: 'Belum Ada Catatan Presensi',
+                            description:
+                                'Tidak ada log kehadiran pada ${ChronoFormat.monthName(_month)} $_year.',
+                          )
+                        else
+                          ..._history!.records.map(
+                            (r) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: _AttendanceLogCard(record: r),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
           ),
         ],
       ),
@@ -191,25 +205,125 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen>
             spacing: 8,
             runSpacing: 8,
             children: [
-              ChronoStatusTag(label: 'Kantor: ${data.hadirOnSite}', tone: BadgeTone.success),
-              ChronoStatusTag(label: 'WFA: ${data.wfa}', tone: BadgeTone.sky),
-              if (data.tugasLuar > 0)
-                ChronoStatusTag(label: 'Tugas Luar: ${data.tugasLuar}', tone: BadgeTone.sky),
-              if (data.cuti > 0)
-                ChronoStatusTag(label: 'Cuti: ${data.cuti}', tone: BadgeTone.success),
-              ChronoStatusTag(label: 'Terlambat: ${data.lateCount}', tone: BadgeTone.warning),
               ChronoStatusTag(
-                label: 'Lembur: ${data.totalOvertimeHours} jam',
-                tone: BadgeTone.dark,
+                label: 'WFO: ${data.hadirOnSite}',
+                tone: BadgeTone.success,
+              ),
+              ChronoStatusTag(
+                label: 'WFH/WFA: ${data.wfa}',
+                tone: BadgeTone.sky,
+              ),
+              if (data.tugasLuar > 0)
+                ChronoStatusTag(
+                  label: 'Tugas Luar: ${data.tugasLuar}',
+                  tone: BadgeTone.sky,
+                ),
+              if (data.cuti > 0)
+                ChronoStatusTag(
+                  label: 'Cuti: ${data.cuti}',
+                  tone: BadgeTone.success,
+                ),
+              ChronoStatusTag(
+                label: data.totalLateMinutes > 0
+                    ? 'Terlambat: ${data.lateCount}x (${AttendanceRecord.formatMinutes(data.totalLateMinutes)})'
+                    : 'Terlambat: ${data.lateCount}',
+                tone: BadgeTone.warning,
               ),
               if (data.sakit > 0)
-                ChronoStatusTag(label: 'Sakit: ${data.sakit}', tone: BadgeTone.danger),
+                ChronoStatusTag(
+                  label: 'Sakit: ${data.sakit}',
+                  tone: BadgeTone.danger,
+                ),
               if (data.izin > 0)
-                ChronoStatusTag(label: 'Izin: ${data.izin}', tone: BadgeTone.neutral),
+                ChronoStatusTag(
+                  label: 'Izin: ${data.izin}',
+                  tone: BadgeTone.neutral,
+                ),
             ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: ChronoColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: ChronoColors.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _WorkHourSummaryMetric(
+                    label: 'Total Kerja',
+                    value: AttendanceRecord.formatMinutes(
+                      data.totalWorkMinutes,
+                    ),
+                    color: ChronoColors.textPrimary,
+                  ),
+                ),
+                Expanded(
+                  child: _WorkHourSummaryMetric(
+                    label: 'Kekurangan',
+                    value: data.totalShortageMinutes > 0
+                        ? '-${AttendanceRecord.formatMinutes(data.totalShortageMinutes)}'
+                        : '0m',
+                    color: data.totalShortageMinutes > 0
+                        ? ChronoColors.dangerDark
+                        : ChronoColors.successDark,
+                  ),
+                ),
+                Expanded(
+                  child: _WorkHourSummaryMetric(
+                    label: 'Kelebihan',
+                    value: data.totalOvertimeMinutes > 0
+                        ? '+${AttendanceRecord.formatMinutes(data.totalOvertimeMinutes)}'
+                        : '${data.totalOvertimeHours}j',
+                    color: ChronoColors.skyDark,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _WorkHourSummaryMetric extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _WorkHourSummaryMetric({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: ChronoColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: ChronoTheme.mono(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+            color: color,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -240,13 +354,21 @@ class _AttendanceLogCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   ChronoFormat.dateIndo(record.date),
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               ChronoStatusTag(label: record.displayStatus, tone: tone),
               if (record.isLate) ...[
                 const SizedBox(width: 6),
-                const ChronoStatusTag(label: 'Terlambat', tone: BadgeTone.warning),
+                ChronoStatusTag(
+                  label: record.lateMinutes > 0
+                      ? 'Telat ${record.lateMinutes}m'
+                      : 'Terlambat',
+                  tone: BadgeTone.warning,
+                ),
               ],
             ],
           ),
@@ -256,25 +378,66 @@ class _AttendanceLogCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Masuk: ${ChronoFormat.shortTime(record.timeIn)}',
-                  style: ChronoTheme.mono(fontSize: 12, color: ChronoColors.textPrimary),
+                  style: ChronoTheme.mono(
+                    fontSize: 12,
+                    color: ChronoColors.textPrimary,
+                  ),
                 ),
               ),
               Expanded(
                 child: Text(
                   'Pulang: ${ChronoFormat.shortTime(record.timeOut)}',
-                  style: ChronoTheme.mono(fontSize: 12, color: ChronoColors.textPrimary),
+                  style: ChronoTheme.mono(
+                    fontSize: 12,
+                    color: ChronoColors.textPrimary,
+                  ),
                 ),
               ),
               Text(
-                record.overtimeHours > 0 ? '+${record.overtimeHours}j' : record.displayMethod,
+                record.workDurationMinutes > 0
+                    ? 'Kerja: ${AttendanceRecord.formatMinutes(record.workDurationMinutes)}'
+                    : record.displayMethod,
                 style: TextStyle(
                   fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: record.overtimeHours > 0 ? ChronoColors.sky : ChronoColors.textMuted,
+                  fontWeight: FontWeight.w700,
+                  color: record.workDurationMinutes > 0
+                      ? ChronoColors.textPrimary
+                      : ChronoColors.textMuted,
                 ),
               ),
             ],
           ),
+          if (record.workDurationMinutes > 0) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                if (record.shortageMinutes > 0)
+                  ChronoStatusTag(
+                    label:
+                        'Kurang: -${AttendanceRecord.formatMinutes(record.shortageMinutes)}',
+                    tone: BadgeTone.danger,
+                  )
+                else
+                  const ChronoStatusTag(
+                    label: 'Jam Kerja Terpenuhi',
+                    tone: BadgeTone.success,
+                  ),
+                if (record.overtimeMinutes > 0)
+                  ChronoStatusTag(
+                    label:
+                        'Lebih: +${AttendanceRecord.formatMinutes(record.overtimeMinutes)}',
+                    tone: BadgeTone.sky,
+                  )
+                else if (record.overtimeHours > 0)
+                  ChronoStatusTag(
+                    label: 'Lembur: +${record.overtimeHours}j',
+                    tone: BadgeTone.sky,
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

@@ -69,7 +69,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     try {
       final user = widget.auth.user;
       final todayFuture = widget.auth.api.getAttendanceToday();
-      Future<({int totalPending, List<LeaveRequestModel> items})>? approvalsFuture;
+      Future<({int totalPending, List<LeaveRequestModel> items})>?
+      approvalsFuture;
       if (user != null && user.uiFlags.showLeaveApprovalMenu) {
         approvalsFuture = widget.auth.api.getLeaveApprovals(status: 'PENDING');
       }
@@ -159,7 +160,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         titleSpacing: 16,
         title: Row(
           children: [
-            ChronoLogoMark(size: 32, darkBackground: true, logoUrl: brand.logoUrl),
+            ChronoLogoMark(
+              size: 32,
+              darkBackground: true,
+              logoUrl: brand.logoUrl,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -183,10 +188,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           ],
         ),
         actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: LiveClockBadge(),
-          ),
+          Padding(padding: EdgeInsets.only(right: 12), child: LiveClockBadge()),
         ],
       ),
       body: RefreshIndicator(
@@ -197,30 +199,32 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           await _loadData();
         },
         child: _loading
-            ? const ChronoLoadingState(message: 'Memuat status presensi hari ini...')
+            ? const ChronoLoadingState(
+                message: 'Memuat status presensi hari ini...',
+              )
             : _error != null
-                ? ChronoErrorState(
-                    title: 'Gagal Memuat Dasbor',
-                    message: _error!,
-                    onRetry: _loadData,
-                  )
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-                    children: [
-                      _buildHeroAttendanceCard(user, _today!),
-                      const SizedBox(height: 16),
-                      _buildDailyReportCard(_today!),
-                      const SizedBox(height: 16),
-                      _buildAttendanceGuidanceBanner(user),
-                      const SizedBox(height: 20),
-                      Text(
-                        'Akses Cepat',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 10),
-                      _buildQuickActions(user),
-                    ],
+            ? ChronoErrorState(
+                title: 'Gagal Memuat Dasbor',
+                message: _error!,
+                onRetry: _loadData,
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                children: [
+                  _buildHeroAttendanceCard(user, _today!),
+                  const SizedBox(height: 16),
+                  _buildDailyReportCard(_today!),
+                  const SizedBox(height: 16),
+                  _buildAttendanceGuidanceBanner(user),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Akses Cepat',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
+                  const SizedBox(height: 10),
+                  _buildQuickActions(user),
+                ],
+              ),
       ),
     );
   }
@@ -230,17 +234,17 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     final statusLabel = today.hasCheckedOut
         ? 'Presensi Lengkap'
         : today.hasCheckedIn
-            ? (att?.displayStatus ?? 'Sudah Masuk')
-            : today.isOnLeaveToday
-                ? 'Sedang ${att?.displayStatus ?? today.todayLeaveStatus ?? "Izin"}'
-                : 'Belum Presensi Masuk';
+        ? (att?.displayStatus ?? 'Sudah Masuk')
+        : today.isOnLeaveToday
+        ? 'Sedang ${att?.displayStatus ?? today.todayLeaveStatus ?? "Izin"}'
+        : 'Belum Presensi Masuk';
     final statusColor = today.hasCheckedOut
         ? ChronoColors.success
         : today.hasCheckedIn
-            ? ChronoColors.skyLight
-            : today.isOnLeaveToday
-                ? ChronoColors.skyLight
-                : ChronoColors.warning;
+        ? ChronoColors.skyLight
+        : today.isOnLeaveToday
+        ? ChronoColors.skyLight
+        : ChronoColors.warning;
 
     return Container(
       width: double.infinity,
@@ -265,11 +269,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: Colors.white.withValues(alpha: 0.12),
-                  border: Border.all(color: ChronoColors.skyLight.withValues(alpha: 0.45), width: 1.5),
+                  border: Border.all(
+                    color: ChronoColors.skyLight.withValues(alpha: 0.45),
+                    width: 1.5,
+                  ),
                 ),
                 clipBehavior: Clip.antiAlias,
                 alignment: Alignment.center,
-                child: (user.profilePhotoUrl != null && user.profilePhotoUrl!.isNotEmpty)
+                child:
+                    (user.profilePhotoUrl != null &&
+                        user.profilePhotoUrl!.isNotEmpty)
                     ? Image.network(
                         user.profilePhotoUrl!,
                         width: 42,
@@ -323,11 +332,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: ChronoColors.sky.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: ChronoColors.skyLight.withValues(alpha: 0.4)),
+                  border: Border.all(
+                    color: ChronoColors.skyLight.withValues(alpha: 0.4),
+                  ),
                 ),
                 child: Text(
                   user.shortEmploymentLabel,
@@ -357,7 +371,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     Container(
                       width: 8,
                       height: 8,
-                      decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
+                      decoration: BoxDecoration(
+                        color: statusColor,
+                        shape: BoxShape.circle,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -372,7 +389,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     ),
                     if (att != null && today.hasCheckedIn)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: att.isLate
                               ? ChronoColors.warning.withValues(alpha: 0.25)
@@ -380,7 +400,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          att.isLate ? 'Terlambat' : 'Tepat Waktu',
+                          att.isLate
+                              ? (att.lateMinutes > 0
+                                    ? 'Telat ${att.lateMinutes}m'
+                                    : 'Terlambat')
+                              : 'Tepat Waktu',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
@@ -401,22 +425,89 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                         value: ChronoFormat.shortTime(att?.timeIn),
                       ),
                     ),
-                    Container(width: 1, height: 34, color: Colors.white.withValues(alpha: 0.12)),
+                    Container(
+                      width: 1,
+                      height: 34,
+                      color: Colors.white.withValues(alpha: 0.12),
+                    ),
                     Expanded(
                       child: _TimeMetricDark(
                         label: 'Jam Pulang',
                         value: ChronoFormat.shortTime(att?.timeOut),
                       ),
                     ),
-                    Container(width: 1, height: 34, color: Colors.white.withValues(alpha: 0.12)),
+                    Container(
+                      width: 1,
+                      height: 34,
+                      color: Colors.white.withValues(alpha: 0.12),
+                    ),
                     Expanded(
                       child: _TimeMetricDark(
-                        label: 'Lembur',
-                        value: '${att?.overtimeHours ?? 0} jam',
+                        label: (att?.workDurationMinutes ?? 0) > 0
+                            ? 'Kerja Bersih'
+                            : 'Lembur',
+                        value: (att?.workDurationMinutes ?? 0) > 0
+                            ? AttendanceRecord.formatMinutes(
+                                att!.workDurationMinutes,
+                              )
+                            : '${att?.overtimeHours ?? 0} jam',
                       ),
                     ),
                   ],
                 ),
+                if (att != null && att.workDurationMinutes > 0) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Target: ${AttendanceRecord.formatMinutes(att.targetWorkMinutes)}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFFCBD5E1),
+                          ),
+                        ),
+                        if (att.shortageMinutes > 0)
+                          Text(
+                            'Kurang: -${AttendanceRecord.formatMinutes(att.shortageMinutes)}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFFDE68A),
+                            ),
+                          )
+                        else if (att.overtimeMinutes > 0)
+                          Text(
+                            'Lebih: +${AttendanceRecord.formatMinutes(att.overtimeMinutes)}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF7DD3FC),
+                            ),
+                          )
+                        else
+                          const Text(
+                            'Jam Kerja Terpenuhi',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFA7F3D0),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -429,20 +520,30 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     );
   }
 
-  Widget _buildPrimaryAttendanceAction(UserProfile user, AttendanceTodayData today) {
+  Widget _buildPrimaryAttendanceAction(
+    UserProfile user,
+    AttendanceTodayData today,
+  ) {
     if (today.isOnLeaveToday) {
-      final leaveLabel = today.attendance?.displayStatus ?? today.todayLeaveStatus ?? 'Izin';
+      final leaveLabel =
+          today.attendance?.displayStatus ?? today.todayLeaveStatus ?? 'Izin';
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: ChronoColors.sky.withValues(alpha: 0.16),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: ChronoColors.skyLight.withValues(alpha: 0.35)),
+          border: Border.all(
+            color: ChronoColors.skyLight.withValues(alpha: 0.35),
+          ),
         ),
         child: Row(
           children: [
-            const Icon(Icons.event_available_rounded, color: ChronoColors.skyLight, size: 18),
+            const Icon(
+              Icons.event_available_rounded,
+              color: ChronoColors.skyLight,
+              size: 18,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -465,13 +566,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         final mode = today.hasApprovedTugasLuarToday
             ? CheckInMode.approvedTugasLuar
             : today.hasApprovedWfaToday
-                ? CheckInMode.approvedWfa
-                : CheckInMode.internDaily;
+            ? CheckInMode.approvedWfa
+            : CheckInMode.internDaily;
         final label = today.hasApprovedTugasLuarToday
             ? 'Presensi Masuk Tugas Luar (Kamera & GPS)'
             : today.hasApprovedWfaToday
-                ? 'Presensi Masuk WFA (Kamera & GPS)'
-                : 'Presensi Masuk Magang (Kamera & GPS)';
+            ? 'Presensi Masuk WFA (Kamera & GPS)'
+            : 'Presensi Masuk Magang (Kamera & GPS)';
         return SizedBox(
           width: double.infinity,
           height: 48,
@@ -516,7 +617,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.info_outline_rounded, color: ChronoColors.skyLight, size: 18),
+                const Icon(
+                  Icons.info_outline_rounded,
+                  color: ChronoColors.skyLight,
+                  size: 18,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -606,12 +711,18 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               decoration: BoxDecoration(
                 color: ChronoColors.success.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: ChronoColors.success.withValues(alpha: 0.35)),
+                border: Border.all(
+                  color: ChronoColors.success.withValues(alpha: 0.35),
+                ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.location_on_outlined, color: Color(0xFF6EE7B7), size: 18),
+                  const Icon(
+                    Icons.location_on_outlined,
+                    color: Color(0xFF6EE7B7),
+                    size: 18,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -630,7 +741,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             SizedBox(
               height: 48,
               child: ElevatedButton.icon(
-                onPressed: () => _openCheckIn(today, CheckInMode.checkoutOnsiteOffice),
+                onPressed: () =>
+                    _openCheckIn(today, CheckInMode.checkoutOnsiteOffice),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: ChronoColors.success,
                   foregroundColor: Colors.white,
@@ -646,8 +758,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       final checkoutMode = user.isIntern
           ? CheckInMode.checkoutIntern
           : (today.attendance?.status.toUpperCase() == 'TUGAS_LUAR'
-              ? CheckInMode.checkoutTugasLuar
-              : CheckInMode.checkoutWfa);
+                ? CheckInMode.checkoutTugasLuar
+                : CheckInMode.checkoutWfa);
       return SizedBox(
         width: double.infinity,
         height: 48,
@@ -673,7 +785,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.check_circle_outline_rounded, color: Color(0xFF6EE7B7), size: 18),
+          const Icon(
+            Icons.check_circle_outline_rounded,
+            color: Color(0xFF6EE7B7),
+            size: 18,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -698,27 +814,27 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     final statusLabel = isLocked
         ? 'Terkunci'
         : hasEvening
-            ? 'Selesai'
-            : hasMorning
-                ? 'Menunggu Sore'
-                : 'Menunggu Pagi';
+        ? 'Selesai'
+        : hasMorning
+        ? 'Menunggu Sore'
+        : 'Menunggu Pagi';
     final statusTone = isLocked
         ? BadgeTone.neutral
         : hasEvening
-            ? BadgeTone.success
-            : hasMorning
-                ? BadgeTone.warning
-                : BadgeTone.sky;
+        ? BadgeTone.success
+        : hasMorning
+        ? BadgeTone.warning
+        : BadgeTone.sky;
 
     final buttonLabel = isLocked
         ? (today.isOnLeaveToday
-            ? 'Sedang Izin / Cuti / Sakit'
-            : 'Presensi Masuk Terlebih Dahulu')
+              ? 'Sedang Izin / Cuti / Sakit'
+              : 'Presensi Masuk Terlebih Dahulu')
         : hasEvening
-            ? 'Lihat Ringkasan Laporan Harian'
-            : hasMorning
-                ? 'Isi Evaluasi Sore (Buka Presensi Pulang)'
-                : 'Isi Rencana Pagi Sekarang';
+        ? 'Lihat Ringkasan Laporan Harian'
+        : hasMorning
+        ? 'Isi Evaluasi Sore (Buka Presensi Pulang)'
+        : 'Isi Rencana Pagi Sekarang';
 
     return ChronoCard(
       child: Column(
@@ -732,10 +848,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
                 ),
               ),
-              ChronoStatusTag(
-                label: statusLabel,
-                tone: statusTone,
-              ),
+              ChronoStatusTag(label: statusLabel, tone: statusTone),
             ],
           ),
           const SizedBox(height: 12),
@@ -747,8 +860,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   subtitle: isLocked
                       ? 'Presensi masuk dulu'
                       : hasMorning
-                          ? 'Terkirim ${ChronoFormat.shortTime(today.morningSubmittedAt)}'
-                          : 'Rencana tugas hari ini',
+                      ? 'Terkirim ${ChronoFormat.shortTime(today.morningSubmittedAt)}'
+                      : 'Rencana tugas hari ini',
                   done: hasMorning,
                 ),
               ),
@@ -759,8 +872,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                   subtitle: isLocked || !hasMorning
                       ? 'Setelah Laporan Pagi'
                       : hasEvening
-                          ? 'Terkirim ${ChronoFormat.shortTime(today.eveningSubmittedAt)}'
-                          : 'Wajib sebelum pulang',
+                      ? 'Terkirim ${ChronoFormat.shortTime(today.eveningSubmittedAt)}'
+                      : 'Wajib sebelum pulang',
                   done: hasEvening,
                 ),
               ),
@@ -808,7 +921,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isIntern ? 'Metode Presensi Magang (GPS & Foto)' : 'Metode Presensi Karyawan (GPS & Foto)',
+                  isIntern
+                      ? 'Metode Presensi Magang (GPS & Foto)'
+                      : 'Metode Presensi Karyawan (GPS & Foto)',
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
@@ -859,7 +974,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           subtitle: user.uiFlags.showLeaveApprovalMenu
               ? 'Ajukan izin pribadi dan tinjau pengajuan pegawai lain'
               : 'Cuti (H-7), Izin & WFA/WFH (H-1), Tugas Luar, atau Sakit (Otomatis Disetujui)',
-          trailingBadge: (user.uiFlags.showLeaveApprovalMenu && _pendingApprovals > 0)
+          trailingBadge:
+              (user.uiFlags.showLeaveApprovalMenu && _pendingApprovals > 0)
               ? ChronoStatusTag(
                   label: '$_pendingApprovals Menunggu',
                   tone: BadgeTone.warning,
@@ -871,7 +987,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         _ActionRowTile(
           icon: Icons.gavel_outlined,
           title: 'Profil & Kedisiplinan',
-          subtitle: 'Cek informasi akun, catatan keterlambatan, dan surat peringatan',
+          subtitle:
+              'Cek informasi akun, catatan keterlambatan, dan surat peringatan',
           onTap: () => widget.onNavigateTab(3),
         ),
       ],
@@ -925,7 +1042,9 @@ class _ReportStepBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: done ? ChronoColors.successBg : ChronoColors.background,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: done ? ChronoColors.successBorder : ChronoColors.border),
+        border: Border.all(
+          color: done ? ChronoColors.successBorder : ChronoColors.border,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -933,7 +1052,9 @@ class _ReportStepBox extends StatelessWidget {
           Row(
             children: [
               Icon(
-                done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                done
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
                 size: 16,
                 color: done ? ChronoColors.success : ChronoColors.textMuted,
               ),
@@ -944,7 +1065,9 @@ class _ReportStepBox extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: done ? ChronoColors.successDark : ChronoColors.textPrimary,
+                    color: done
+                        ? ChronoColors.successDark
+                        : ChronoColors.textPrimary,
                   ),
                 ),
               ),
@@ -1034,7 +1157,11 @@ class _ActionRowTile extends StatelessWidget {
                 trailingBadge!,
               ],
               const SizedBox(width: 4),
-              const Icon(Icons.chevron_right_rounded, color: ChronoColors.textMuted, size: 20),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: ChronoColors.textMuted,
+                size: 20,
+              ),
             ],
           ),
         ),
