@@ -128,7 +128,10 @@ class ChronoTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: ChronoColors.background,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
         hintStyle: GoogleFonts.plusJakartaSans(
           fontSize: 14,
           color: ChronoColors.textMuted,

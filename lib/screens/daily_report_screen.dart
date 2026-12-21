@@ -31,7 +31,9 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
   DailyReportTodayData? _reportToday;
 
   // Morning planning state
-  final List<TextEditingController> _morningTaskControllers = [TextEditingController()];
+  final List<TextEditingController> _morningTaskControllers = [
+    TextEditingController(),
+  ];
   bool _submittingMorning = false;
 
   // Evening evaluation state
@@ -155,7 +157,10 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
   }
 
   String _stripLeadingNumber(String text) {
-    return text.trim().replaceFirst(RegExp(r'^(\d+[\.\)]\s*|[-*•]\s*)'), '').trim();
+    return text
+        .trim()
+        .replaceFirst(RegExp(r'^(\d+[\.\)]\s*|[-*•]\s*)'), '')
+        .trim();
   }
 
   List<String> _formatNumberedTasks(List<String> rawTasks) {
@@ -185,14 +190,19 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
     try {
       final msg = await widget.auth.api.submitMorningReport(tasks);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(msg)));
         await _loadToday();
         widget.onStatusUpdated?.call();
       }
     } on ApiException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(backgroundColor: ChronoColors.danger, content: Text(e.message)),
+          SnackBar(
+            backgroundColor: ChronoColors.danger,
+            content: Text(e.message),
+          ),
         );
       }
     } finally {
@@ -239,14 +249,19 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
         additionalTasks: additional,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(msg)));
         await _loadToday();
         widget.onStatusUpdated?.call();
       }
     } on ApiException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(backgroundColor: ChronoColors.danger, content: Text(e.message)),
+          SnackBar(
+            backgroundColor: ChronoColors.danger,
+            content: Text(e.message),
+          ),
         );
       }
     } finally {
@@ -260,9 +275,7 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: ChronoColors.background,
-      appBar: AppBar(
-        title: const Text('Laporan Harian'),
-      ),
+      appBar: AppBar(title: const Text('Laporan Harian')),
       body: Column(
         children: [
           Container(
@@ -298,7 +311,9 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
 
   Widget _buildTodayBody() {
     if (_loadingToday) {
-      return const ChronoLoadingState(message: 'Memuat status Laporan Harian hari ini...');
+      return const ChronoLoadingState(
+        message: 'Memuat status Laporan Harian hari ini...',
+      );
     }
     if (_todayError != null) {
       return ChronoErrorState(
@@ -355,7 +370,11 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
           const SizedBox(height: 6),
           const Text(
             'Tuliskan daftar rencana pekerjaan yang akan Anda kerjakan hari ini.',
-            style: TextStyle(fontSize: 12.5, color: ChronoColors.textMuted, height: 1.4),
+            style: TextStyle(
+              fontSize: 12.5,
+              color: ChronoColors.textMuted,
+              height: 1.4,
+            ),
           ),
           const SizedBox(height: 14),
           ...List.generate(_morningTaskControllers.length, (index) {
@@ -398,11 +417,16 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
                       tooltip: 'Hapus tugas',
                       onPressed: () {
                         setState(() {
-                          final removed = _morningTaskControllers.removeAt(index);
+                          final removed = _morningTaskControllers.removeAt(
+                            index,
+                          );
                           removed.dispose();
                         });
                       },
-                      icon: const Icon(Icons.close_rounded, color: ChronoColors.danger),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: ChronoColors.danger,
+                      ),
                     ),
                   ],
                 ],
@@ -411,7 +435,9 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
           }),
           OutlinedButton.icon(
             onPressed: () {
-              setState(() => _morningTaskControllers.add(TextEditingController()));
+              setState(
+                () => _morningTaskControllers.add(TextEditingController()),
+              );
             },
             icon: const Icon(Icons.add_rounded, size: 18),
             label: const Text('Tambah Baris Tugas'),
@@ -426,7 +452,10 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
                   ? const SizedBox(
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
                     )
                   : const Text('Kirim Laporan Pagi'),
             ),
@@ -446,12 +475,18 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
             children: [
               const Row(
                 children: [
-                  ChronoStatusTag(label: 'Tahap 2: Sore', tone: BadgeTone.warning),
+                  ChronoStatusTag(
+                    label: 'Tahap 2: Sore',
+                    tone: BadgeTone.warning,
+                  ),
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Laporan Sore (Evaluasi)',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -459,7 +494,11 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
               const SizedBox(height: 6),
               const Text(
                 'Centang tugas pagi yang sudah selesai. Tugas yang tidak dicentang akan otomatis dicatat sebagai tertunda.',
-                style: TextStyle(fontSize: 12.5, color: ChronoColors.textMuted, height: 1.45),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: ChronoColors.textMuted,
+                  height: 1.45,
+                ),
               ),
               const SizedBox(height: 12),
               ...List.generate(rep.morningTasksList.length, (index) {
@@ -484,7 +523,9 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: isDone ? ChronoColors.success : ChronoColors.warning,
+                      color: isDone
+                          ? ChronoColors.success
+                          : ChronoColors.warning,
                     ),
                   ),
                   onChanged: (val) {
@@ -548,11 +589,16 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
                         tooltip: 'Hapus',
                         onPressed: () {
                           setState(() {
-                            final removed = _additionalTaskControllers.removeAt(index);
+                            final removed = _additionalTaskControllers.removeAt(
+                              index,
+                            );
                             removed.dispose();
                           });
                         },
-                        icon: const Icon(Icons.close_rounded, color: ChronoColors.danger),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: ChronoColors.danger,
+                        ),
                       ),
                     ],
                   ),
@@ -560,7 +606,10 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
               }),
               OutlinedButton.icon(
                 onPressed: () {
-                  setState(() => _additionalTaskControllers.add(TextEditingController()));
+                  setState(
+                    () =>
+                        _additionalTaskControllers.add(TextEditingController()),
+                  );
                 },
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('Tambah Tugas Tak Terduga'),
@@ -577,7 +626,10 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
                   )
                 : const Text('Simpan Evaluasi Sore & Buka Presensi Pulang'),
           ),
@@ -605,7 +657,10 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
           const SizedBox(height: 6),
           Text(
             'Pagi: ${ChronoFormat.shortTime(report.morningSubmittedAt)} WIB  |  Sore: ${ChronoFormat.shortTime(report.eveningSubmittedAt)} WIB',
-            style: ChronoTheme.mono(fontSize: 11.5, color: ChronoColors.textMuted),
+            style: ChronoTheme.mono(
+              fontSize: 11.5,
+              color: ChronoColors.textMuted,
+            ),
           ),
           const SizedBox(height: 14),
           _TaskBlock(
@@ -649,7 +704,10 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
                   initialValue: _selectedMonth,
                   decoration: const InputDecoration(
                     labelText: 'Bulan',
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                   ),
                   items: List.generate(
                     12,
@@ -673,7 +731,10 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
                   initialValue: _selectedYear,
                   decoration: const InputDecoration(
                     labelText: 'Tahun',
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                   ),
                   items: years
                       .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
@@ -691,91 +752,101 @@ class _DailyReportScreenState extends State<DailyReportScreen> {
         ),
         Expanded(
           child: _loadingHistory
-              ? const ChronoLoadingState(message: 'Memuat arsip Laporan Harian...')
+              ? const ChronoLoadingState(
+                  message: 'Memuat arsip Laporan Harian...',
+                )
               : _historyError != null
-                  ? ChronoErrorState(
-                      title: 'Gagal Memuat Arsip',
-                      message: _historyError!,
-                      onRetry: _loadHistory,
-                    )
-                  : _history.isEmpty
-                      ? ChronoEmptyState(
-                          icon: Icons.description_outlined,
-                          title: 'Belum Ada Arsip Laporan',
-                          description:
-                              'Tidak ditemukan Laporan Harian pada ${ChronoFormat.monthName(_selectedMonth)} $_selectedYear.',
-                        )
-                      : RefreshIndicator(
-                          color: ChronoColors.sky,
-                          onRefresh: _loadHistory,
-                          child: ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-                            itemCount: _history.length,
-                            separatorBuilder: (_, _) => const SizedBox(height: 10),
-                            itemBuilder: (_, index) {
-                              final item = _history[index];
-                              return ChronoCard(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            ChronoFormat.dateIndo(item.date),
-                                            style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                        ChronoStatusTag(
-                                          label: item.isCompleted ? 'SELESAI' : 'PAGI SAJA',
-                                          tone: item.isCompleted
-                                              ? BadgeTone.success
-                                              : BadgeTone.warning,
-                                        ),
-                                      ],
+              ? ChronoErrorState(
+                  title: 'Gagal Memuat Arsip',
+                  message: _historyError!,
+                  onRetry: _loadHistory,
+                )
+              : _history.isEmpty
+              ? ChronoEmptyState(
+                  icon: Icons.description_outlined,
+                  title: 'Belum Ada Arsip Laporan',
+                  description:
+                      'Tidak ditemukan Laporan Harian pada ${ChronoFormat.monthName(_selectedMonth)} $_selectedYear.',
+                )
+              : RefreshIndicator(
+                  color: ChronoColors.sky,
+                  onRefresh: _loadHistory,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                    itemCount: _history.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (_, index) {
+                      final item = _history[index];
+                      return ChronoCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    ChronoFormat.dateIndo(item.date),
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
                                     ),
-                                    const SizedBox(height: 8),
-                                    _TaskBlock(
-                                      title: 'Rencana Pagi',
-                                      content: item.morningPlannedTasks,
-                                      tone: BadgeTone.neutral,
-                                    ),
-                                    if (item.eveningCompletedTasks != null &&
-                                        item.eveningCompletedTasks!.trim().isNotEmpty) ...[
-                                      const SizedBox(height: 8),
-                                      _TaskBlock(
-                                        title: 'Selesai',
-                                        content: item.eveningCompletedTasks,
-                                        tone: BadgeTone.success,
-                                      ),
-                                    ],
-                                    if (item.eveningPendingTasks != null &&
-                                        item.eveningPendingTasks!.trim().isNotEmpty) ...[
-                                      const SizedBox(height: 8),
-                                      _TaskBlock(
-                                        title: 'Tertunda',
-                                        content: item.eveningPendingTasks,
-                                        tone: BadgeTone.warning,
-                                      ),
-                                    ],
-                                    if (item.eveningAdditionalTasks != null &&
-                                        item.eveningAdditionalTasks!.trim().isNotEmpty) ...[
-                                      const SizedBox(height: 8),
-                                      _TaskBlock(
-                                        title: 'Tambahan',
-                                        content: item.eveningAdditionalTasks,
-                                        tone: BadgeTone.sky,
-                                      ),
-                                    ],
-                                  ],
+                                  ),
                                 ),
-                              );
-                            },
-                          ),
+                                ChronoStatusTag(
+                                  label: item.isCompleted
+                                      ? 'SELESAI'
+                                      : 'PAGI SAJA',
+                                  tone: item.isCompleted
+                                      ? BadgeTone.success
+                                      : BadgeTone.warning,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            _TaskBlock(
+                              title: 'Rencana Pagi',
+                              content: item.morningPlannedTasks,
+                              tone: BadgeTone.neutral,
+                            ),
+                            if (item.eveningCompletedTasks != null &&
+                                item.eveningCompletedTasks!
+                                    .trim()
+                                    .isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              _TaskBlock(
+                                title: 'Selesai',
+                                content: item.eveningCompletedTasks,
+                                tone: BadgeTone.success,
+                              ),
+                            ],
+                            if (item.eveningPendingTasks != null &&
+                                item.eveningPendingTasks!
+                                    .trim()
+                                    .isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              _TaskBlock(
+                                title: 'Tertunda',
+                                content: item.eveningPendingTasks,
+                                tone: BadgeTone.warning,
+                              ),
+                            ],
+                            if (item.eveningAdditionalTasks != null &&
+                                item.eveningAdditionalTasks!
+                                    .trim()
+                                    .isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              _TaskBlock(
+                                title: 'Tambahan',
+                                content: item.eveningAdditionalTasks,
+                                tone: BadgeTone.sky,
+                              ),
+                            ],
+                          ],
                         ),
+                      );
+                    },
+                  ),
+                ),
         ),
       ],
     );
@@ -795,7 +866,9 @@ class _TaskBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = (content == null || content!.trim().isEmpty) ? '-' : content!.trim();
+    final text = (content == null || content!.trim().isEmpty)
+        ? '-'
+        : content!.trim();
     final (bg, border) = switch (tone) {
       BadgeTone.success => (ChronoColors.successBg, ChronoColors.successBorder),
       BadgeTone.warning => (ChronoColors.warningBg, ChronoColors.warningBorder),

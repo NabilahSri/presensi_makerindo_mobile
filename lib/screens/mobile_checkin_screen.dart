@@ -1,13 +1,21 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
+import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/auth_controller.dart';
+import '../services/face_embedding_service.dart';
+import '../services/liveness_detector.dart';
+import '../services/location_security_service.dart';
 import '../theme/chrono_theme.dart';
 import '../widgets/chrono_widgets.dart';
+import 'face_liveness_scanner_screen.dart';
 
 enum CheckInMode {
   approvedWfa,
@@ -27,6 +35,10 @@ class MobileCheckInScreen extends StatefulWidget {
   final double officeLatitude;
   final double officeLongitude;
   final int officeRadiusMeters;
+  final bool faceRecognitionEnabled;
+  final bool faceLivenessRequired;
+  final bool antiFakeGpsEnabled;
+  final int maxGpsAccuracyMeters;
 
   const MobileCheckInScreen({
     super.key,
@@ -36,6 +48,10 @@ class MobileCheckInScreen extends StatefulWidget {
     required this.officeLatitude,
     required this.officeLongitude,
     required this.officeRadiusMeters,
+    this.faceRecognitionEnabled = true,
+    this.faceLivenessRequired = true,
+    this.antiFakeGpsEnabled = true,
+    this.maxGpsAccuracyMeters = 150,
   });
 
   @override
@@ -44,15 +60,37 @@ class MobileCheckInScreen extends StatefulWidget {
 
 class _MobileCheckInScreenState extends State<MobileCheckInScreen>
     with WidgetsBindingObserver {
-  final _picker = ImagePicker();
+  final _locationSecurity = LocationSecurityService();
+  final _embeddingService = FaceEmbeddingService();
 
-  Position? _position;
+  // State lokasi GPS
+  VerifiedLocationResult? _locationResult;
   double? _distanceMeters;
   bool _loadingLocation = true;
+  bool _locationServiceDisabled = false;
+  bool _locationPermissionDenied = false;
   String? _locationError;
 
-  File? _selfieFile;
+  // State kamera & liveness verifikasi wajah live
+  CameraController? _cameraController;
+  CameraDescription? _frontCamera;
+  FaceDetector? _faceDetector;
+  FaceChallengeSession? _challengeSession;
+  LivenessDetector? _livenessDetector;
+  LivenessStepUpdate? _stepUpdate;
+
+  bool _initializingScanner = false;
+  bool _processingFrame = false;
   bool _submitting = false;
+  String? _processingLabel;
+  String? _scannerError;
+
+  DateTime? _sessionStartedAt;
+  DateTime? _lastFrameProcessedAt;
+  Timer? _countdownTimer;
+  int _remainingSeconds = 180;
+
+  Position? get _position => _locationResult?.position;
 
   bool get _isCheckout =>
       widget.mode == CheckInMode.checkoutWfa ||
@@ -70,42 +108,140 @@ class _MobileCheckInScreenState extends State<MobileCheckInScreen>
     return _distanceMeters! <= widget.officeRadiusMeters;
   }
 
+  bool get _isLocationTrusted => _locationResult?.isTrusted ?? false;
+
+  bool get _hasRegisteredFace => widget.auth.user?.hasRegisteredFace ?? false;
+
+  /// Verifikasi wajah hanya diizinkan jika GPS aktif, aman dari Fake GPS, dan (untuk WFO) di dalam radius kantor.
+  bool get _isLocationEligible {
+    if (_loadingLocation || _locationError != null || _locationResult == null) {
+      return false;
+    }
+    if (widget.antiFakeGpsEnabled && !_isLocationTrusted) {
+      return false;
+    }
+    if (_isStrictGeofence && !_isWithinOfficeRadius) {
+      return false;
+    }
+    return true;
+  }
+
+  String get _locationBlockReason {
+    if (_loadingLocation) {
+      return 'Sedang memeriksa koordinat GPS asli perangkat Anda...';
+    }
+    if (_locationError != null) {
+      return _locationError!;
+    }
+    if (_locationResult == null) {
+      return 'Koordinat GPS belum tersedia. Tekan Perbarui untuk mengambil lokasi Anda.';
+    }
+    if (widget.antiFakeGpsEnabled && !_isLocationTrusted) {
+      return _locationResult!.blockReason ??
+          'Lokasi palsu (Fake GPS / Mock Location) terdeteksi. Matikan aplikasi pemalsu lokasi untuk melanjutkan.';
+    }
+    if (_isStrictGeofence && !_isWithinOfficeRadius) {
+      final dist = _distanceMeters?.toStringAsFixed(0) ?? '-';
+      return 'Posisi Anda di luar radius ${widget.officeName} ($dist m dari kantor, batas maksimal ${widget.officeRadiusMeters} m).';
+    }
+    return 'Titik lokasi tidak memenuhi syarat presensi.';
+  }
+
+  String get _appBarTitle => switch (widget.mode) {
+    CheckInMode.approvedWfa => 'Presensi Masuk WFA',
+    CheckInMode.approvedTugasLuar => 'Presensi Masuk Tugas Luar',
+    CheckInMode.internDaily => 'Presensi Masuk Magang',
+    CheckInMode.onsiteOffice => 'Presensi Masuk Kantor',
+    CheckInMode.checkoutWfa => 'Presensi Pulang WFA',
+    CheckInMode.checkoutTugasLuar => 'Presensi Pulang Tugas Luar',
+    CheckInMode.checkoutIntern => 'Presensi Pulang Magang',
+    CheckInMode.checkoutOnsiteOffice => 'Presensi Pulang Kantor',
+  };
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _fetchLocation();
+    if (!widget.faceRecognitionEnabled || _hasRegisteredFace) {
+      _refreshLocationAndScanner(showPopupOnError: true);
+    } else {
+      _loadingLocation = false;
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _countdownTimer?.cancel();
+    _stopCameraResources();
+    _embeddingService.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !_loadingLocation && !_submitting) {
-      _fetchLocation(showPopupOnError: false);
+    if (widget.faceRecognitionEnabled && !_hasRegisteredFace) return;
+    if (state == AppLifecycleState.inactive) {
+      _stopCameraResources();
+    } else if (state == AppLifecycleState.resumed &&
+        !_loadingLocation &&
+        !_submitting) {
+      _refreshLocationAndScanner(showPopupOnError: false);
     }
   }
 
-  Future<void> _fetchLocation({bool showPopupOnError = true}) async {
-    setState(() {
-      _loadingLocation = true;
-      _locationError = null;
-    });
+  Future<void> _stopCameraResources() async {
+    _countdownTimer?.cancel();
+    try {
+      if (_cameraController != null &&
+          _cameraController!.value.isStreamingImages) {
+        await _cameraController!.stopImageStream();
+      }
+    } catch (_) {}
+
+    try {
+      await _cameraController?.dispose();
+    } catch (_) {}
+    _cameraController = null;
+
+    try {
+      await _faceDetector?.close();
+    } catch (_) {}
+    _faceDetector = null;
+  }
+
+  Future<void> _refreshLocationAndScanner({
+    bool showPopupOnError = false,
+  }) async {
+    await _stopCameraResources();
+
+    if (mounted) {
+      setState(() {
+        _loadingLocation = true;
+        _locationError = null;
+        _locationServiceDisabled = false;
+        _locationPermissionDenied = false;
+        _scannerError = null;
+        _stepUpdate = null;
+      });
+    }
 
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         if (mounted) {
           setState(() {
-            _locationError = 'Layanan GPS perangkat tidak aktif. Aktifkan lokasi terlebih dahulu.';
+            _locationServiceDisabled = true;
+            _locationError =
+                'GPS perangkat tidak aktif. Aktifkan lokasi terlebih dahulu.';
+            _locationResult = null;
             _loadingLocation = false;
           });
           if (showPopupOnError) {
-            await showLocationRequiredDialog(context, isPermissionDenied: false);
+            await showLocationRequiredDialog(
+              context,
+              isPermissionDenied: false,
+            );
           }
         }
         return;
@@ -119,8 +255,10 @@ class _MobileCheckInScreenState extends State<MobileCheckInScreen>
           permission == LocationPermission.deniedForever) {
         if (mounted) {
           setState(() {
+            _locationPermissionDenied = true;
             _locationError =
-                'Izin lokasi ditolak. Berikan izin akses GPS di pengaturan aplikasi untuk melanjutkan.';
+                'Izin lokasi ditolak. Berikan izin akses GPS di pengaturan aplikasi.';
+            _locationResult = null;
             _loadingLocation = false;
           });
           if (showPopupOnError) {
@@ -130,110 +268,317 @@ class _MobileCheckInScreenState extends State<MobileCheckInScreen>
         return;
       }
 
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 15),
-        ),
+      final verified = await _locationSecurity.fetchVerifiedLocation(
+        enforceAntiFakeGps: widget.antiFakeGpsEnabled,
+        maxAccuracyMeters: widget.maxGpsAccuracyMeters,
       );
 
       final dist = Geolocator.distanceBetween(
-        pos.latitude,
-        pos.longitude,
+        verified.position.latitude,
+        verified.position.longitude,
         widget.officeLatitude,
         widget.officeLongitude,
       );
 
-      if (mounted) {
-        setState(() {
-          _position = pos;
-          _distanceMeters = dist;
-          _loadingLocation = false;
-        });
+      if (!mounted) return;
+      setState(() {
+        _locationResult = verified;
+        _distanceMeters = dist;
+        _loadingLocation = false;
+      });
+
+      // Jika titik lokasi memenuhi syarat -> langsung buka kamera verifikasi wajah live
+      if (_isLocationEligible) {
+        await _initializeFaceScanner();
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _locationError = 'Gagal mengambil koordinat GPS: $e';
+          _locationResult = null;
           _loadingLocation = false;
         });
       }
     }
   }
 
-  Future<void> _captureSelfie() async {
+  Future<void> _initializeFaceScanner() async {
+    if (!_isLocationEligible || _submitting) return;
+    await _stopCameraResources();
+
+    if (mounted) {
+      setState(() {
+        _initializingScanner = true;
+        _scannerError = null;
+        _stepUpdate = null;
+        _processingLabel = null;
+      });
+    }
+
     try {
-      final picked = await _picker.pickImage(
-        source: ImageSource.camera,
-        preferredCameraDevice: CameraDevice.front,
-        imageQuality: 80,
-        maxWidth: 1080,
+      final purpose = _isCheckout ? 'CHECK_OUT' : 'CHECK_IN';
+      final challengeFuture = widget.auth.api.requestFaceChallenge(purpose);
+      final camerasFuture = availableCameras();
+      final modelFuture = _embeddingService.ensureLoaded();
+
+      final session = await challengeFuture;
+      final cameras = await camerasFuture;
+      await modelFuture;
+
+      if (!mounted || !_isLocationEligible) return;
+
+      if (cameras.isEmpty) {
+        throw Exception('Kamera tidak ditemukan pada perangkat ini.');
+      }
+
+      final front = cameras.firstWhere(
+        (c) => c.lensDirection == CameraLensDirection.front,
+        orElse: () => cameras.first,
       );
-      if (picked != null && mounted) {
-        setState(() => _selfieFile = File(picked.path));
+
+      final controller = CameraController(
+        front,
+        ResolutionPreset.medium,
+        enableAudio: false,
+        imageFormatGroup: Platform.isAndroid
+            ? ImageFormatGroup.nv21
+            : ImageFormatGroup.bgra8888,
+      );
+
+      await controller.initialize();
+      if (!mounted || !_isLocationEligible) {
+        await controller.dispose();
+        return;
+      }
+
+      final detector = FaceDetector(
+        options: FaceDetectorOptions(
+          performanceMode: FaceDetectorMode.fast,
+          enableClassification: true,
+          enableTracking: true,
+          minFaceSize: 0.18,
+        ),
+      );
+
+      final parsedChallenges = session.challenges
+          .map(LivenessChallengeType.fromApiCode)
+          .whereType<LivenessChallengeType>()
+          .toList();
+
+      final liveness = LivenessDetector(
+        challenges: parsedChallenges.isNotEmpty
+            ? parsedChallenges
+            : [LivenessChallengeType.blink],
+        mirrorHorizontal: front.lensDirection == CameraLensDirection.front,
+      );
+
+      _frontCamera = front;
+      _cameraController = controller;
+      _faceDetector = detector;
+      _challengeSession = session;
+      _livenessDetector = liveness;
+      _sessionStartedAt = DateTime.now();
+      _remainingSeconds = session.ttlSeconds;
+
+      _startCountdownTimer();
+      await controller.startImageStream(_onCameraImage);
+
+      if (mounted) {
+        setState(() {
+          _initializingScanner = false;
+          _stepUpdate = LivenessStepUpdate(
+            state: LivenessFaceGuidanceState.inProgress,
+            message: liveness.challenges.first.instruction,
+            currentChallenge: liveness.challenges.first,
+            completedChallenges: const [],
+            totalChallenges: liveness.challenges.length,
+            readyToCapture: false,
+            framesAnalyzed: 0,
+          );
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _initializingScanner = false;
+          _scannerError = e.message;
+        });
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: ChronoColors.danger,
-            content: Text('Kamera tidak dapat dibuka: $e'),
-          ),
-        );
+        setState(() {
+          _initializingScanner = false;
+          _scannerError =
+              'Kamera verifikasi wajah gagal dibuka: $e. Pastikan izin kamera telah diberikan.';
+        });
       }
     }
   }
 
-  Future<void> _submitCheckIn() async {
-    if (_position == null) {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled().catchError((_) => false);
-      if (!serviceEnabled) {
-        if (mounted) {
-          await showLocationRequiredDialog(context, isPermissionDenied: false);
-        }
+  void _startCountdownTimer() {
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
         return;
       }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            backgroundColor: ChronoColors.danger,
-            content: Text('Koordinat GPS belum tersedia. Tekan Perbarui Lokasi.'),
-          ),
-        );
+      if (_submitting) return;
+      if (_remainingSeconds <= 1) {
+        timer.cancel();
+        _stopCameraResources();
+        setState(() {
+          _remainingSeconds = 0;
+          _scannerError =
+              'Waktu sesi verifikasi wajah habis. Tekan Ulangi Pemindaian untuk memulai lagi.';
+        });
+      } else {
+        setState(() => _remainingSeconds--);
       }
+    });
+  }
+
+  Future<void> _onCameraImage(CameraImage image) async {
+    if (_processingFrame || _submitting || !mounted || !_isLocationEligible) {
       return;
     }
 
-    if (_isStrictGeofence && !_isWithinOfficeRadius) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: ChronoColors.danger,
-          content: Text(
-            'Anda berada di luar radius kantor (${_distanceMeters!.toStringAsFixed(0)} m, batas ${widget.officeRadiusMeters} m). Presensi kantor hanya dapat dilakukan di area kantor.',
-          ),
-        ),
-      );
+    final now = DateTime.now();
+    if (_lastFrameProcessedAt != null &&
+        now.difference(_lastFrameProcessedAt!).inMilliseconds < 120) {
       return;
     }
 
-    if (_selfieFile == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: ChronoColors.danger,
-          content: Text('Foto selfie wajah wajib diambil sebagai bukti kehadiran.'),
-        ),
-      );
-      return;
-    }
+    final detector = _faceDetector;
+    final liveness = _livenessDetector;
+    if (detector == null || liveness == null) return;
 
-    setState(() => _submitting = true);
+    _processingFrame = true;
+    _lastFrameProcessedAt = now;
+
     try {
+      final inputImage = _buildInputImage(image);
+      if (inputImage == null) return;
+
+      final faces = await detector.processImage(inputImage);
+      final metrics = _extractFrameMetrics(image, faces);
+      final update = liveness.processFrame(metrics);
+
+      if (mounted) {
+        setState(() => _stepUpdate = update);
+      }
+
+      if (update.readyToCapture && !_submitting) {
+        await _captureVerifyAndSubmit();
+      }
+    } catch (_) {
+      // Abaikan frame gagal agar kamera tetap mulus
+    } finally {
+      _processingFrame = false;
+    }
+  }
+
+  FaceFrameMetrics _extractFrameMetrics(CameraImage image, List<Face> faces) {
+    if (faces.isEmpty) {
+      return const FaceFrameMetrics(faceCount: 0);
+    }
+
+    final face = faces.first;
+    final rotation = _resolveImageRotation();
+    final isRotated =
+        rotation == InputImageRotation.rotation90deg ||
+        rotation == InputImageRotation.rotation270deg;
+    final imgWidth = (isRotated ? image.height : image.width).toDouble();
+    final imgHeight = (isRotated ? image.width : image.height).toDouble();
+
+    final box = face.boundingBox;
+    final widthRatio = imgWidth > 0
+        ? (box.width / imgWidth).clamp(0.0, 1.0)
+        : 0.4;
+    final centerX = imgWidth > 0
+        ? (box.center.dx / imgWidth).clamp(0.0, 1.0)
+        : 0.5;
+    final centerY = imgHeight > 0
+        ? (box.center.dy / imgHeight).clamp(0.0, 1.0)
+        : 0.5;
+
+    return FaceFrameMetrics(
+      faceCount: faces.length,
+      headEulerAngleY: face.headEulerAngleY,
+      headEulerAngleZ: face.headEulerAngleZ,
+      leftEyeOpenProbability: face.leftEyeOpenProbability,
+      rightEyeOpenProbability: face.rightEyeOpenProbability,
+      smilingProbability: face.smilingProbability,
+      faceWidthRatio: widthRatio,
+      faceCenterXRatio: centerX,
+      faceCenterYRatio: centerY,
+    );
+  }
+
+  Future<void> _captureVerifyAndSubmit() async {
+    final controller = _cameraController;
+    final session = _challengeSession;
+    final liveness = _livenessDetector;
+    final loc = _locationResult;
+
+    if (controller == null ||
+        session == null ||
+        liveness == null ||
+        loc == null ||
+        !_isLocationEligible) {
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _processingLabel = 'Mengambil gambar wajah...';
+    });
+
+    File? tempImageFile;
+    try {
+      if (controller.value.isStreamingImages) {
+        await controller.stopImageStream();
+      }
+
+      final xFile = await controller.takePicture();
+      tempImageFile = File(xFile.path);
+
+      if (mounted) {
+        setState(() => _processingLabel = 'Membaca biometrik wajah...');
+      }
+
+      final embedding = await _embeddingService.extractEmbeddingFromFile(
+        tempImageFile,
+      );
+
+      final durationMs = _sessionStartedAt != null
+          ? DateTime.now().difference(_sessionStartedAt!).inMilliseconds
+          : 0;
+      final completedCodes = liveness.completedChallenges
+          .map((c) => c.apiCode)
+          .toList();
+      final metadata = liveness.buildMetadata(durationMs: durationMs);
+
+      if (mounted) {
+        setState(() {
+          _processingLabel = _isCheckout
+              ? 'Memverifikasi & mengirim presensi pulang...'
+              : 'Memverifikasi & mengirim presensi masuk...';
+        });
+      }
+
       final String message;
       if (_isCheckout) {
         final result = await widget.auth.api.submitCheckout(
-          latitude: _position!.latitude,
-          longitude: _position!.longitude,
-          faceImage: _selfieFile!,
+          latitude: loc.position.latitude,
+          longitude: loc.position.longitude,
+          faceEmbedding: embedding,
+          livenessVerified: true,
+          livenessChallengeToken: session.token,
+          livenessCompletedChallenges: completedCodes,
+          livenessMetadata: metadata,
+          isMockLocation: loc.isMockDetected,
+          gpsAccuracy: loc.position.accuracy,
+          locationSecuritySignals: loc.signals,
         );
         message = result.message;
       } else {
@@ -244,377 +589,1018 @@ class _MobileCheckInScreenState extends State<MobileCheckInScreen>
           _ => null,
         };
         message = await widget.auth.api.submitMobileCheckIn(
-          latitude: _position!.latitude,
-          longitude: _position!.longitude,
-          faceImage: _selfieFile!,
+          latitude: loc.position.latitude,
+          longitude: loc.position.longitude,
           presenceType: presenceType,
+          faceEmbedding: embedding,
+          livenessVerified: true,
+          livenessChallengeToken: session.token,
+          livenessCompletedChallenges: completedCodes,
+          livenessMetadata: metadata,
+          isMockLocation: loc.isMockDetected,
+          gpsAccuracy: loc.position.accuracy,
+          locationSecuritySignals: loc.signals,
         );
       }
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
         Navigator.of(context).pop(true);
       }
-    } on ApiException catch (e) {
+    } on FaceEmbeddingException catch (e) {
+      await _stopCameraResources();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(backgroundColor: ChronoColors.danger, content: Text(e.message)),
-        );
+        setState(() {
+          _submitting = false;
+          _processingLabel = null;
+          _scannerError = e.message;
+        });
+      }
+    } on ApiException catch (e) {
+      await _stopCameraResources();
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _processingLabel = null;
+          _scannerError = e.message;
+        });
+      }
+    } catch (e) {
+      await _stopCameraResources();
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _processingLabel = null;
+          _scannerError = 'Gagal mengirim presensi: $e';
+        });
       }
     } finally {
-      if (mounted) {
-        setState(() => _submitting = false);
+      // Hapus file tangkapan sementara dari cache lokal HP agar tidak tersimpan di perangkat
+      if (tempImageFile != null) {
+        try {
+          if (await tempImageFile.exists()) {
+            await tempImageFile.delete();
+          }
+        } catch (_) {}
       }
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final (appBarTitle, bannerTitle, bannerDesc, bannerBg, bannerBorder, bannerFg, bannerIcon) =
-        switch (widget.mode) {
-      CheckInMode.approvedWfa => (
-          'Presensi Masuk WFA',
-          'Pengajuan WFA Disetujui',
-          'Presensi masuk ini akan dicatat sebagai WFA menggunakan koordinat GPS (tanpa batasan radius) dan foto selfie Anda.',
-          ChronoColors.skyTint,
-          ChronoColors.skySoft,
-          ChronoColors.skyDark,
-          Icons.verified_outlined,
-        ),
-      CheckInMode.approvedTugasLuar => (
-          'Presensi Masuk Tugas Luar',
-          'Pengajuan Tugas Luar Disetujui',
-          'Presensi masuk ini akan dicatat sebagai Tugas Luar menggunakan koordinat GPS (tanpa batasan radius) dan foto selfie Anda.',
-          ChronoColors.skyTint,
-          ChronoColors.skySoft,
-          ChronoColors.skyDark,
-          Icons.work_outline_rounded,
-        ),
-      CheckInMode.internDaily => (
-          'Presensi Masuk Magang',
-          'Presensi Harian Magang',
-          'Presensi masuk dicatat otomatis menggunakan koordinat GPS (tanpa batasan radius) dan foto selfie wajah Anda.',
-          ChronoColors.successBg,
-          ChronoColors.successBorder,
-          ChronoColors.successDark,
-          Icons.face_retouching_natural_rounded,
-        ),
-      CheckInMode.onsiteOffice => (
-          'Presensi Masuk Kantor',
-          'Presensi Kantor (GPS & Foto)',
-          'Khusus kehadiran langsung di ${widget.officeName}. Posisi GPS wajib berada di dalam radius ${widget.officeRadiusMeters} meter dari kantor dan disertai foto selfie.',
-          ChronoColors.skyTint,
-          ChronoColors.skySoft,
-          ChronoColors.skyDark,
-          Icons.location_on_outlined,
-        ),
-      CheckInMode.checkoutWfa => (
-          'Presensi Pulang WFA',
-          'Presensi Pulang WFA (Kamera & GPS)',
-          'Laporan Harian sore sudah selesai. Ambil foto selfie dan koordinat GPS untuk mencatat jam pulang WFA (tanpa batasan radius).',
-          ChronoColors.skyTint,
-          ChronoColors.skySoft,
-          ChronoColors.skyDark,
-          Icons.logout_rounded,
-        ),
-      CheckInMode.checkoutTugasLuar => (
-          'Presensi Pulang Tugas Luar',
-          'Presensi Pulang Tugas Luar (Kamera & GPS)',
-          'Laporan Harian sore sudah selesai. Ambil foto selfie dan koordinat GPS untuk mencatat jam pulang Tugas Luar (tanpa batasan radius).',
-          ChronoColors.skyTint,
-          ChronoColors.skySoft,
-          ChronoColors.skyDark,
-          Icons.logout_rounded,
-        ),
-      CheckInMode.checkoutIntern => (
-          'Presensi Pulang Magang',
-          'Presensi Pulang Magang (Kamera & GPS)',
-          'Laporan Harian sore sudah selesai. Ambil foto selfie dan koordinat GPS untuk mencatat jam pulang Anda.',
-          ChronoColors.successBg,
-          ChronoColors.successBorder,
-          ChronoColors.successDark,
-          Icons.logout_rounded,
-        ),
-      CheckInMode.checkoutOnsiteOffice => (
-          'Presensi Pulang Kantor',
-          'Presensi Pulang Kantor (GPS & Foto)',
-          'Laporan Harian sore sudah selesai. Posisi GPS wajib berada di dalam radius ${widget.officeRadiusMeters} meter dari ${widget.officeName} disertai foto selfie.',
-          ChronoColors.successBg,
-          ChronoColors.successBorder,
-          ChronoColors.successDark,
-          Icons.location_on_outlined,
-        ),
+  InputImageRotation? _resolveImageRotation() {
+    final camera = _frontCamera;
+    final controller = _cameraController;
+    if (camera == null || controller == null) return null;
+
+    final sensorOrientation = camera.sensorOrientation;
+    if (Platform.isIOS) {
+      return InputImageRotationValue.fromRawValue(sensorOrientation);
+    }
+
+    const orientations = <DeviceOrientation, int>{
+      DeviceOrientation.portraitUp: 0,
+      DeviceOrientation.landscapeLeft: 90,
+      DeviceOrientation.portraitDown: 180,
+      DeviceOrientation.landscapeRight: 270,
     };
+    final deviceRotation =
+        orientations[controller.value.deviceOrientation] ?? 0;
 
-    final canSubmit = !_submitting &&
-        !_loadingLocation &&
-        _position != null &&
-        (!_isStrictGeofence || _isWithinOfficeRadius);
+    final compensated = camera.lensDirection == CameraLensDirection.front
+        ? (sensorOrientation + deviceRotation) % 360
+        : (sensorOrientation - deviceRotation + 360) % 360;
 
-    return Scaffold(
-      backgroundColor: ChronoColors.background,
-      appBar: AppBar(
-        title: Text(appBarTitle),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: LiveClockBadge(),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-        children: [
-          // Status context banner
-          ChronoCard(
-            color: bannerBg,
-            borderColor: bannerBorder,
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(bannerIcon, color: bannerFg, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        bannerTitle,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: bannerFg,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        bannerDesc,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: bannerFg,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
+    return InputImageRotationValue.fromRawValue(compensated);
+  }
 
-          // 1. GPS Coordinate & Geofence Card
-          ChronoCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.my_location_rounded, size: 19, color: ChronoColors.sky),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Titik Koordinat GPS',
-                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: _loadingLocation ? null : _fetchLocation,
-                      icon: const Icon(Icons.refresh_rounded, size: 16),
-                      label: const Text('Perbarui'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: ChronoColors.sky,
-                        minimumSize: const Size(44, 40),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (_loadingLocation)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: ChronoColors.sky),
-                        ),
-                        SizedBox(width: 10),
-                        Text(
-                          'Mengambil koordinat GPS perangkat...',
-                          style: TextStyle(fontSize: 12.5, color: ChronoColors.textSecondary),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (_locationError != null)
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: ChronoColors.dangerBg,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: ChronoColors.dangerBorder),
-                    ),
-                    child: Text(
-                      _locationError!,
-                      style: const TextStyle(fontSize: 12.5, color: ChronoColors.dangerDark),
-                    ),
-                  )
-                else if (_position != null)
-                  _buildGpsResultBox(),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
+  InputImage? _buildInputImage(CameraImage image) {
+    final rotation = _resolveImageRotation();
+    if (rotation == null) return null;
 
-          // 2. Selfie Verification Card
-          ChronoCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.camera_front_outlined, size: 19, color: ChronoColors.dark),
-                    SizedBox(width: 8),
-                    Text(
-                      'Foto Selfie Wajah (Wajib)',
-                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Pastikan wajah terlihat jelas di tempat yang cukup cahaya sebagai bukti autentikasi kehadiran.',
-                  style: TextStyle(fontSize: 12, color: ChronoColors.textMuted, height: 1.4),
-                ),
-                const SizedBox(height: 14),
-                if (_selfieFile != null)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: AspectRatio(
-                      aspectRatio: 4 / 3,
-                      child: Image.file(_selfieFile!, fit: BoxFit.cover),
-                    ),
-                  )
-                else
-                  Container(
-                    height: 180,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: ChronoColors.background,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: ChronoColors.borderStrong),
-                    ),
-                    child: const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.person_pin_circle_outlined, size: 42, color: ChronoColors.textMuted),
-                        SizedBox(height: 8),
-                        Text(
-                          'Belum ada foto selfie diambil',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: ChronoColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _captureSelfie,
-                    icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                    label: Text(_selfieFile == null ? 'Buka Kamera Selfie' : 'Ambil Ulang Foto'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
+    final format = InputImageFormatValue.fromRawValue(image.format.raw);
+    if (format == null) return null;
 
-          SizedBox(
-            height: 50,
-            child: ElevatedButton.icon(
-              onPressed: canSubmit ? _submitCheckIn : null,
-              icon: _submitting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(Icons.check_rounded, size: 20),
-              label: Text(
-                _isCheckout
-                    ? (_isStrictGeofence
-                        ? 'Kirim Presensi Pulang Kantor'
-                        : 'Kirim Presensi Pulang')
-                    : (_isStrictGeofence
-                        ? 'Kirim Presensi Masuk Kantor'
-                        : 'Kirim Presensi Masuk'),
-              ),
-            ),
-          ),
-        ],
+    if ((Platform.isAndroid && format == InputImageFormat.nv21) ||
+        (Platform.isIOS && format == InputImageFormat.bgra8888)) {
+      if (image.planes.isEmpty) return null;
+      return InputImage.fromBytes(
+        bytes: image.planes.first.bytes,
+        metadata: InputImageMetadata(
+          size: Size(image.width.toDouble(), image.height.toDouble()),
+          rotation: rotation,
+          format: format,
+          bytesPerRow: image.planes.first.bytesPerRow,
+        ),
+      );
+    }
+
+    final allBytes = WriteBuffer();
+    for (final plane in image.planes) {
+      allBytes.putUint8List(plane.bytes);
+    }
+    final bytes = allBytes.done().buffer.asUint8List();
+
+    return InputImage.fromBytes(
+      bytes: bytes,
+      metadata: InputImageMetadata(
+        size: Size(image.width.toDouble(), image.height.toDouble()),
+        rotation: rotation,
+        format: format,
+        bytesPerRow: image.planes.first.bytesPerRow,
       ),
     );
   }
 
-  Widget _buildGpsResultBox() {
-    final pos = _position!;
-    final isBlockedOutside = _isStrictGeofence && !_isWithinOfficeRadius;
+  Future<void> _openFaceEnrollment() async {
+    final enrolled = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            FaceLivenessScannerScreen(auth: widget.auth, purpose: 'ENROLL'),
+      ),
+    );
+    if (enrolled == true && mounted) {
+      await widget.auth.refreshProfile().catchError((_) {});
+      if (mounted) {
+        setState(() {});
+        await _refreshLocationAndScanner(showPopupOnError: false);
+      }
+    }
+  }
 
-    final bg = isBlockedOutside ? ChronoColors.dangerBg : ChronoColors.successBg;
-    final border = isBlockedOutside ? ChronoColors.dangerBorder : ChronoColors.successBorder;
-    final fg = isBlockedOutside ? ChronoColors.dangerDark : ChronoColors.successDark;
-    final icon = isBlockedOutside ? Icons.wrong_location_outlined : Icons.check_circle_rounded;
-    final iconColor = isBlockedOutside ? ChronoColors.danger : ChronoColors.success;
+  Color _ringColor() {
+    if (_submitting) return ChronoColors.success;
+    final state = _stepUpdate?.state;
+    return switch (state) {
+      LivenessFaceGuidanceState.completed ||
+      LivenessFaceGuidanceState.holdStillForCapture => ChronoColors.success,
+      LivenessFaceGuidanceState.inProgress => ChronoColors.skyLight,
+      LivenessFaceGuidanceState.moveCloser ||
+      LivenessFaceGuidanceState.centerFace => ChronoColors.warning,
+      LivenessFaceGuidanceState.noFace ||
+      LivenessFaceGuidanceState.multipleFaces => ChronoColors.danger,
+      null => ChronoColors.skyLight,
+    };
+  }
 
-    final String subtitle;
-    if (_isStrictGeofence && _distanceMeters != null) {
-      final distText = '${_distanceMeters!.toStringAsFixed(0)} m';
-      subtitle = _isWithinOfficeRadius
-          ? 'Dalam radius kantor ($distText dari kantor, batas ${widget.officeRadiusMeters} m)'
-          : 'Di luar radius kantor ($distText dari kantor, batas ${widget.officeRadiusMeters} m). Presensi kantor hanya berlaku di area kantor.';
+  String _formatCountdown(int seconds) {
+    final m = (seconds ~/ 60).toString().padLeft(2, '0');
+    final s = (seconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Gate wajib daftar wajah sebelum presensi
+    if (widget.faceRecognitionEnabled && !_hasRegisteredFace) {
+      return Scaffold(
+        backgroundColor: ChronoColors.background,
+        appBar: AppBar(
+          title: Text(_appBarTitle),
+          actions: const [
+            Padding(
+              padding: EdgeInsets.only(right: 12),
+              child: LiveClockBadge(),
+            ),
+          ],
+        ),
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: ChronoCard(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: ChronoColors.warningBg,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: ChronoColors.warningBorder),
+                    ),
+                    child: const Icon(
+                      Icons.lock_person_rounded,
+                      color: ChronoColors.warningDark,
+                      size: 30,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Pendaftaran Wajah Wajib Sebelum Presensi',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: ChronoColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Anda belum dapat melakukan presensi masuk atau pulang sebelum mendaftarkan biometrik wajah asli Anda. Satu akun hanya dapat terhubung dengan satu wajah.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: ChronoColors.textSecondary,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton.icon(
+                      onPressed: _openFaceEnrollment,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: ChronoColors.sky,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(
+                        Icons.face_retouching_natural_rounded,
+                        size: 19,
+                      ),
+                      label: const Text('Daftarkan Wajah Sekarang'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 44,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(false),
+                      child: const Text('Kembali ke Beranda'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final controller = _cameraController;
+    final showLiveCamera =
+        _isLocationEligible &&
+        !_initializingScanner &&
+        _scannerError == null &&
+        controller != null &&
+        controller.value.isInitialized;
+
+    return Scaffold(
+      backgroundColor: ChronoColors.dark,
+      appBar: AppBar(
+        backgroundColor: ChronoColors.dark,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        shape: const Border(),
+        title: Text(
+          _appBarTitle,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        actions: [
+          if (showLiveCamera)
+            Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ChronoColors.navy,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.14),
+                    ),
+                  ),
+                  child: Text(
+                    _formatCountdown(_remainingSeconds),
+                    style: ChronoTheme.mono(
+                      fontSize: 12,
+                      color: _remainingSeconds <= 30
+                          ? ChronoColors.warning
+                          : Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // 1. TOP LOCATION STRIP (Selalu tampil di atas area verifikasi wajah)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+              child: _buildTopLocationStrip(),
+            ),
+
+            // 2. LIVE FACE VERIFICATION AREA (Terkunci otomatis bila lokasi tidak sesuai)
+            Expanded(
+              child: !_isLocationEligible
+                  ? _buildLocationBlockedView()
+                  : _initializingScanner
+                  ? _buildScannerLoadingView()
+                  : _scannerError != null
+                  ? _buildScannerErrorView(_scannerError!)
+                  : showLiveCamera
+                  ? _buildLiveCameraBody(controller)
+                  : _buildScannerLoadingView(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopLocationStrip() {
+    final pos = _position;
+
+    if (_loadingLocation) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: ChronoColors.navy,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: ChronoColors.skyLight,
+              ),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Memeriksa titik lokasi GPS asli...',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final isOk = _isLocationEligible;
+    final bgColor = isOk
+        ? ChronoColors.success.withValues(alpha: 0.16)
+        : ChronoColors.danger.withValues(alpha: 0.18);
+    final borderColor = isOk
+        ? ChronoColors.success.withValues(alpha: 0.5)
+        : ChronoColors.danger.withValues(alpha: 0.55);
+    final accentColor = isOk
+        ? const Color(0xFF6EE7B7)
+        : const Color(0xFFFCA5A5);
+
+    String headline;
+    String subline;
+
+    if (isOk && pos != null) {
+      headline =
+          '${pos.latitude.toStringAsFixed(6)}, ${pos.longitude.toStringAsFixed(6)}';
+      if (_isStrictGeofence && _distanceMeters != null) {
+        subline =
+            'Lokasi sesuai · ${_distanceMeters!.toStringAsFixed(0)} m dari kantor (batas ${widget.officeRadiusMeters} m) · GPS ±${pos.accuracy.toStringAsFixed(0)} m';
+      } else {
+        subline =
+            'GPS asli terverifikasi · Akurasi ±${pos.accuracy.toStringAsFixed(0)} m';
+      }
+    } else if (_locationResult != null &&
+        widget.antiFakeGpsEnabled &&
+        !_isLocationTrusted) {
+      headline = 'Lokasi Diblokir (Indikasi Fake GPS)';
+      subline = _locationBlockReason;
+    } else if (_isStrictGeofence &&
+        _distanceMeters != null &&
+        !_isWithinOfficeRadius &&
+        pos != null) {
+      headline =
+          '${pos.latitude.toStringAsFixed(6)}, ${pos.longitude.toStringAsFixed(6)}';
+      subline =
+          'Di luar radius kantor (${_distanceMeters!.toStringAsFixed(0)} m, batas ${widget.officeRadiusMeters} m)';
     } else {
-      subtitle =
-          'Akurasi sekitar ${pos.accuracy.toStringAsFixed(0)} m (tanpa batasan radius lokasi)';
+      headline = 'Titik Lokasi Belum Sesuai';
+      subline = _locationBlockReason;
     }
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: border),
+        color: bgColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: iconColor, size: 19),
+          Icon(
+            isOk ? Icons.location_on_rounded : Icons.location_off_rounded,
+            color: accentColor,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${pos.latitude.toStringAsFixed(6)}, ${pos.longitude.toStringAsFixed(6)}',
-                  style: ChronoTheme.mono(fontSize: 12.5, color: fg),
+                  headline,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: isOk
+                      ? ChronoTheme.mono(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        )
+                      : const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Text(
-                  subtitle,
-                  style: TextStyle(fontSize: 11.5, color: fg, height: 1.4),
+                  subline,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: accentColor,
+                    height: 1.3,
+                  ),
                 ),
               ],
+            ),
+          ),
+          IconButton(
+            onPressed: _submitting
+                ? null
+                : () => _refreshLocationAndScanner(showPopupOnError: false),
+            tooltip: 'Perbarui Lokasi',
+            icon: const Icon(
+              Icons.refresh_rounded,
+              color: Colors.white,
+              size: 20,
             ),
           ),
         ],
       ),
     );
+  }
+
+  Widget _buildLocationBlockedView() {
+    if (_loadingLocation) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(color: ChronoColors.skyLight),
+              SizedBox(height: 16),
+              Text(
+                'Memverifikasi titik lokasi sebelum membuka kamera...',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: ChronoColors.navy,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: ChronoColors.danger.withValues(alpha: 0.5),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  color: ChronoColors.danger.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Icon(
+                  Icons.wrong_location_rounded,
+                  color: Color(0xFFFCA5A5),
+                  size: 30,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Verifikasi Wajah Terkunci',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _locationBlockReason,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFFCBD5E1),
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Kamera verifikasi wajah akan terbuka otomatis setelah titik lokasi sesuai.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+              ),
+              const SizedBox(height: 20),
+              if (_locationServiceDisabled || _locationPermissionDenied) ...[
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton.icon(
+                    onPressed: () async {
+                      if (_locationPermissionDenied) {
+                        await Geolocator.openAppSettings();
+                      } else {
+                        await Geolocator.openLocationSettings();
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: ChronoColors.sky,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.settings_outlined, size: 18),
+                    label: Text(
+                      _locationPermissionDenied
+                          ? 'Buka Pengaturan Izin'
+                          : 'Aktifkan GPS Perangkat',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton.icon(
+                  onPressed: () =>
+                      _refreshLocationAndScanner(showPopupOnError: false),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor:
+                        (_locationServiceDisabled || _locationPermissionDenied)
+                        ? ChronoColors.slate
+                        : ChronoColors.sky,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.my_location_rounded, size: 18),
+                  label: const Text('Perbarui Titik Lokasi'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScannerLoadingView() {
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(color: ChronoColors.skyLight),
+            SizedBox(height: 16),
+            Text(
+              'Membuka kamera verifikasi wajah...',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            SizedBox(height: 6),
+            Text(
+              'Pastikan wajah berada di tempat yang cukup cahaya.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScannerErrorView(String message) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: ChronoColors.navy,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: ChronoColors.danger.withValues(alpha: 0.5),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: ChronoColors.danger.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.face_retouching_off_rounded,
+                  color: Color(0xFFFCA5A5),
+                  size: 28,
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Verifikasi Presensi Gagal',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFFCBD5E1),
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton.icon(
+                  onPressed: _initializeFaceScanner,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: ChronoColors.sky,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Coba Pindai Wajah Lagi'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: OutlinedButton(
+                  onPressed: () =>
+                      _refreshLocationAndScanner(showPopupOnError: false),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: const Text('Perbarui Lokasi & Ulangi'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLiveCameraBody(CameraController controller) {
+    final update = _stepUpdate;
+    final challenges = _livenessDetector?.challenges ?? const [];
+    final completedSet = (update?.completedChallenges ?? const []).toSet();
+    final activeChallenge = update?.currentChallenge;
+    final ringColor = _ringColor();
+
+    return Column(
+      children: [
+        // Live camera preview + face oval overlay
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.cover,
+                    child: SizedBox(
+                      width: controller.value.previewSize?.height ?? 720,
+                      height: controller.value.previewSize?.width ?? 1280,
+                      child: CameraPreview(controller),
+                    ),
+                  ),
+                  CustomPaint(
+                    painter: _CheckInFaceOvalPainter(
+                      ringColor: ringColor,
+                      progress: update?.progress ?? 0.0,
+                    ),
+                  ),
+                  if (_submitting && _processingLabel != null)
+                    Container(
+                      color: ChronoColors.dark.withValues(alpha: 0.8),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const CircularProgressIndicator(
+                                color: ChronoColors.skyLight,
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                _processingLabel!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        // Bottom liveness guidance card
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            color: ChronoColors.surface,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: ringColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      _iconForChallenge(activeChallenge, update?.state),
+                      color: ringColor == ChronoColors.skyLight
+                          ? ChronoColors.sky
+                          : ringColor,
+                      size: 21,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          activeChallenge != null
+                              ? activeChallenge.title
+                              : (update?.state ==
+                                        LivenessFaceGuidanceState.completed
+                                    ? 'Wajah Terverifikasi'
+                                    : 'Hadap Lurus ke Kamera'),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: ChronoColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          update?.message ??
+                              'Ikuti gerakan wajah untuk mengirim presensi otomatis.',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: ChronoColors.textSecondary,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: challenges.map((item) {
+                  final isDone = completedSet.contains(item);
+                  final isCurrent = activeChallenge == item;
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDone
+                          ? ChronoColors.successBg
+                          : isCurrent
+                          ? ChronoColors.skyTint
+                          : ChronoColors.surfaceMuted,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isDone
+                            ? ChronoColors.successBorder
+                            : isCurrent
+                            ? ChronoColors.sky
+                            : ChronoColors.border,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isDone
+                              ? Icons.check_circle_rounded
+                              : isCurrent
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          size: 14,
+                          color: isDone
+                              ? ChronoColors.success
+                              : isCurrent
+                              ? ChronoColors.sky
+                              : ChronoColors.textMuted,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          item.title,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDone
+                                ? ChronoColors.successDark
+                                : isCurrent
+                                ? ChronoColors.skyDark
+                                : ChronoColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Otomatis terkirim setelah ${challenges.length} gerakan selesai',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: ChronoColors.textMuted,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _submitting ? null : _initializeFaceScanner,
+                    icon: const Icon(Icons.refresh_rounded, size: 15),
+                    label: const Text('Ulangi'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: ChronoColors.sky,
+                      minimumSize: const Size(44, 34),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  IconData _iconForChallenge(
+    LivenessChallengeType? challenge,
+    LivenessFaceGuidanceState? state,
+  ) {
+    if (state == LivenessFaceGuidanceState.noFace ||
+        state == LivenessFaceGuidanceState.multipleFaces) {
+      return Icons.warning_amber_rounded;
+    }
+    if (challenge == null) return Icons.verified_user_rounded;
+    return switch (challenge) {
+      LivenessChallengeType.blink => Icons.visibility_rounded,
+      LivenessChallengeType.turnLeft => Icons.turn_left_rounded,
+      LivenessChallengeType.turnRight => Icons.turn_right_rounded,
+      LivenessChallengeType.smile => Icons.sentiment_satisfied_alt_rounded,
+    };
+  }
+}
+
+class _CheckInFaceOvalPainter extends CustomPainter {
+  final Color ringColor;
+  final double progress;
+
+  _CheckInFaceOvalPainter({required this.ringColor, required this.progress});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ovalWidth = size.width * 0.68;
+    final ovalHeight = ovalWidth * 1.28;
+    final ovalRect = Rect.fromCenter(
+      center: Offset(size.width / 2, size.height * 0.48),
+      width: ovalWidth,
+      height: ovalHeight.clamp(160.0, size.height * 0.74),
+    );
+
+    final overlayPath = Path()
+      ..addRect(Rect.fromLTWH(0, 0, size.width, size.height))
+      ..addOval(ovalRect)
+      ..fillType = PathFillType.evenOdd;
+
+    canvas.drawPath(
+      overlayPath,
+      Paint()..color = const Color(0xFF0F172A).withValues(alpha: 0.62),
+    );
+
+    canvas.drawOval(
+      ovalRect,
+      Paint()
+        ..color = ringColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.5,
+    );
+
+    if (progress > 0) {
+      final outerRect = ovalRect.inflate(6);
+      canvas.drawArc(
+        outerRect,
+        -1.5707963,
+        6.2831853 * progress.clamp(0.0, 1.0),
+        false,
+        Paint()
+          ..color = ChronoColors.success
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4.0
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CheckInFaceOvalPainter oldDelegate) {
+    return oldDelegate.ringColor != ringColor ||
+        oldDelegate.progress != progress;
   }
 }

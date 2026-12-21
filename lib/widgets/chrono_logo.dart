@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -10,13 +11,27 @@ class ChronoLogoMark extends StatelessWidget {
   final double size;
   final bool darkBackground;
   final String? logoUrl;
+  final String? localLogoPath;
 
   const ChronoLogoMark({
     super.key,
     this.size = 40,
     this.darkBackground = false,
     this.logoUrl,
+    this.localLogoPath,
   });
+
+  bool get _canRenderLocalFile {
+    final path = localLogoPath?.trim();
+    if (path == null || path.isEmpty) return false;
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.svg')) return false;
+    try {
+      return File(path).existsSync();
+    } catch (_) {
+      return false;
+    }
+  }
 
   bool get _canRenderNetworkImage {
     final url = logoUrl?.trim();
@@ -29,7 +44,15 @@ class ChronoLogoMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final useCustomLogo = _canRenderNetworkImage;
+    final useLocalFile = _canRenderLocalFile;
+    final useNetworkImage = !useLocalFile && _canRenderNetworkImage;
+    final useCustomLogo = useLocalFile || useNetworkImage;
+
+    Widget buildFallback() => CustomPaint(
+      painter: _ChronoLogoPainter(
+        darkBackground: !useCustomLogo && darkBackground,
+      ),
+    );
 
     return Container(
       width: size,
@@ -46,20 +69,31 @@ class ChronoLogoMark extends StatelessWidget {
               : ChronoColors.border,
         ),
       ),
-      child: useCustomLogo
+      child: useLocalFile
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(size * 0.16),
+              child: Image.file(
+                File(localLogoPath!),
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => _canRenderNetworkImage
+                    ? Image.network(
+                        logoUrl!,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => buildFallback(),
+                      )
+                    : buildFallback(),
+              ),
+            )
+          : useNetworkImage
           ? ClipRRect(
               borderRadius: BorderRadius.circular(size * 0.16),
               child: Image.network(
                 logoUrl!,
                 fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => CustomPaint(
-                  painter: _ChronoLogoPainter(darkBackground: false),
-                ),
+                errorBuilder: (_, _, _) => buildFallback(),
               ),
             )
-          : CustomPaint(
-              painter: _ChronoLogoPainter(darkBackground: darkBackground),
-            ),
+          : buildFallback(),
     );
   }
 }
@@ -76,7 +110,9 @@ class _ChronoLogoPainter extends CustomPainter {
     canvas.save();
     canvas.scale(sx, sy);
 
-    final primaryBlue = darkBackground ? ChronoColors.skyLight : ChronoColors.sky;
+    final primaryBlue = darkBackground
+        ? ChronoColors.skyLight
+        : ChronoColors.sky;
     final checkColor = darkBackground ? Colors.white : ChronoColors.dark;
 
     // 1. Chronometer dial ring
@@ -102,15 +138,24 @@ class _ChronoLogoPainter extends CustomPainter {
 
     // 2. Growth bars
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(23, 27, 4.5, 9), const Radius.circular(1.5)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(23, 27, 4.5, 9),
+        const Radius.circular(1.5),
+      ),
       Paint()..color = primaryBlue.withValues(alpha: 0.75),
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(29.8, 20.5, 4.5, 15.5), const Radius.circular(1.5)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(29.8, 20.5, 4.5, 15.5),
+        const Radius.circular(1.5),
+      ),
       Paint()..color = primaryBlue.withValues(alpha: 0.9),
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(36.5, 14, 4.5, 22), const Radius.circular(1.5)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(36.5, 14, 4.5, 22),
+        const Radius.circular(1.5),
+      ),
       Paint()..color = primaryBlue,
     );
 
@@ -167,11 +212,11 @@ class ChronoBrandTitle extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       text: TextSpan(
         style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontSize: fontSize,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
-              color: lightText ? Colors.white : ChronoColors.textPrimary,
-            ),
+          fontSize: fontSize,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.3,
+          color: lightText ? Colors.white : ChronoColors.textPrimary,
+        ),
         children: [
           TextSpan(text: prefix),
           if (accentSuffix != null)

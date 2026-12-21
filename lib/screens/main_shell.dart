@@ -15,11 +15,7 @@ class MainShell extends StatefulWidget {
   final AuthController auth;
   final AttendanceTodayData? initialTodayOverride;
 
-  const MainShell({
-    super.key,
-    required this.auth,
-    this.initialTodayOverride,
-  });
+  const MainShell({super.key, required this.auth, this.initialTodayOverride});
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -202,10 +198,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     ];
 
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: screens,
-      ),
+      body: IndexedStack(index: _currentIndex, children: screens),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: ChronoColors.surface,
@@ -223,25 +216,40 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             destinations: [
               const NavigationDestination(
                 icon: Icon(Icons.dashboard_outlined),
-                selectedIcon: Icon(Icons.dashboard_rounded, color: ChronoColors.sky),
+                selectedIcon: Icon(
+                  Icons.dashboard_rounded,
+                  color: ChronoColors.sky,
+                ),
                 label: 'Beranda',
               ),
               const NavigationDestination(
                 icon: Icon(Icons.assignment_outlined),
-                selectedIcon: Icon(Icons.assignment_rounded, color: ChronoColors.sky),
+                selectedIcon: Icon(
+                  Icons.assignment_rounded,
+                  color: ChronoColors.sky,
+                ),
                 label: 'Laporan',
               ),
               NavigationDestination(
-                icon: Icon(showApproval ? Icons.fact_check_outlined : Icons.event_note_outlined),
+                icon: Icon(
+                  showApproval
+                      ? Icons.fact_check_outlined
+                      : Icons.event_note_outlined,
+                ),
                 selectedIcon: Icon(
-                  showApproval ? Icons.fact_check_rounded : Icons.event_note_rounded,
+                  showApproval
+                      ? Icons.fact_check_rounded
+                      : Icons.event_note_rounded,
                   color: ChronoColors.sky,
                 ),
                 label: showApproval ? 'Izin+' : 'Izin',
               ),
               const NavigationDestination(
                 icon: Icon(Icons.person_outline_rounded),
-                selectedIcon: Icon(Icons.person_rounded, color: ChronoColors.sky),
+                selectedIcon: Icon(
+                  Icons.person_rounded,
+                  color: ChronoColors.sky,
+                ),
                 label: 'Profil',
               ),
             ],
@@ -269,7 +277,9 @@ class _LeaveLockedScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = auth.user;
     final brand = auth.brand;
-    final leaveCode = (today.todayLeaveStatus ?? today.attendance?.status ?? 'IZIN').toUpperCase();
+    final leaveCode =
+        (today.todayLeaveStatus ?? today.attendance?.status ?? 'IZIN')
+            .toUpperCase();
     final leaveLabel = switch (leaveCode) {
       'CUTI' => 'Cuti',
       'SAKIT' => 'Sakit',
@@ -281,10 +291,11 @@ class _LeaveLockedScreen extends StatelessWidget {
       _ => Icons.event_busy_rounded,
     };
 
-    final periodText = (today.todayLeaveStartDate != null && today.todayLeaveEndDate != null)
+    final periodText =
+        (today.todayLeaveStartDate != null && today.todayLeaveEndDate != null)
         ? (today.todayLeaveStartDate == today.todayLeaveEndDate
-            ? ChronoFormat.dateIndo(today.todayLeaveStartDate)
-            : '${ChronoFormat.dateIndo(today.todayLeaveStartDate)} - ${ChronoFormat.dateIndo(today.todayLeaveEndDate)}')
+              ? ChronoFormat.dateIndo(today.todayLeaveStartDate)
+              : '${ChronoFormat.dateIndo(today.todayLeaveStartDate)} - ${ChronoFormat.dateIndo(today.todayLeaveEndDate)}')
         : ChronoFormat.fullDateIndo(DateTime.now());
 
     return Scaffold(
@@ -294,7 +305,12 @@ class _LeaveLockedScreen extends StatelessWidget {
         titleSpacing: 16,
         title: Row(
           children: [
-            ChronoLogoMark(size: 32, darkBackground: true, logoUrl: brand.logoUrl),
+            ChronoLogoMark(
+              size: 32,
+              darkBackground: true,
+              logoUrl: brand.logoUrl,
+              localLogoPath: brand.localLogoPath,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -318,10 +334,7 @@ class _LeaveLockedScreen extends StatelessWidget {
           ],
         ),
         actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: LiveClockBadge(),
-          ),
+          Padding(padding: EdgeInsets.only(right: 12), child: LiveClockBadge()),
         ],
       ),
       body: RefreshIndicator(
@@ -388,7 +401,10 @@ class _LeaveLockedScreen extends StatelessWidget {
                           _LockInfoRow(label: 'Akun Aktif', value: user.name),
                           const SizedBox(height: 8),
                         ],
-                        _LockInfoRow(label: 'Status Hari Ini', value: leaveLabel),
+                        _LockInfoRow(
+                          label: 'Status Hari Ini',
+                          value: leaveLabel,
+                        ),
                         const SizedBox(height: 8),
                         _LockInfoRow(label: 'Periode', value: periodText),
                         if (today.todayLeaveReason != null &&
@@ -418,7 +434,11 @@ class _LeaveLockedScreen extends StatelessWidget {
                               ),
                             )
                           : const Icon(Icons.refresh_rounded, size: 19),
-                      label: Text(checking ? 'Memeriksa Status...' : 'Periksa Ulang Status'),
+                      label: Text(
+                        checking
+                            ? 'Memeriksa Status...'
+                            : 'Periksa Ulang Status',
+                      ),
                     ),
                   ),
                 ],

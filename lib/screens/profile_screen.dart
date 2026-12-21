@@ -12,6 +12,7 @@ import '../services/auth_controller.dart';
 import '../theme/chrono_theme.dart';
 import '../widgets/chrono_widgets.dart';
 import 'attendance_history_screen.dart';
+import 'face_liveness_scanner_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final AuthController auth;
@@ -56,7 +57,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final now = DateTime.now();
       await widget.auth.refreshBranding().catchError((_) {});
       final results = await Future.wait([
-        widget.auth.refreshProfile().then<bool>((_) => true).catchError((_) => false),
+        widget.auth
+            .refreshProfile()
+            .then<bool>((_) => true)
+            .catchError((_) => false),
         widget.auth.api
             .getAttendanceHistory(month: now.month, year: now.year)
             .then<AttendanceHistoryData?>((v) => v)
@@ -76,7 +80,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } on ApiException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(backgroundColor: ChronoColors.danger, content: Text(e.message)),
+          SnackBar(
+            backgroundColor: ChronoColors.danger,
+            content: Text(e.message),
+          ),
         );
       }
     } catch (_) {
@@ -97,18 +104,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (picked == null || !mounted) return;
 
       setState(() => _uploadingPhoto = true);
-      final result = await widget.auth.api.uploadProfilePhoto(File(picked.path));
+      final result = await widget.auth.api.uploadProfilePhoto(
+        File(picked.path),
+      );
       await widget.auth.updateUser(result.user);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result.message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(result.message)));
       }
       widget.onStatusUpdated?.call();
     } on ApiException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(backgroundColor: ChronoColors.danger, content: Text(e.message)),
+          SnackBar(
+            backgroundColor: ChronoColors.danger,
+            content: Text(e.message),
+          ),
         );
       }
     } catch (e) {
@@ -125,6 +137,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _openFaceEnrollment() async {
+    final enrolled = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            FaceLivenessScannerScreen(auth: widget.auth, purpose: 'ENROLL'),
+      ),
+    );
+    if (enrolled == true && mounted) {
+      await _refresh();
+      widget.onStatusUpdated?.call();
+    }
+  }
+
   Future<void> _confirmDeleteProfilePhoto() async {
     final yes = await showDialog<bool>(
       context: context,
@@ -138,7 +163,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         content: const Text(
           'Foto profil Anda akan dihapus dan kembali menampilkan inisial nama.',
-          style: TextStyle(fontSize: 13, color: ChronoColors.textSecondary, height: 1.45),
+          style: TextStyle(
+            fontSize: 13,
+            color: ChronoColors.textSecondary,
+            height: 1.45,
+          ),
         ),
         actions: [
           TextButton(
@@ -146,7 +175,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: const Text('Batal'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: ChronoColors.danger),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: ChronoColors.danger,
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Ya, Hapus'),
           ),
@@ -160,15 +191,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final result = await widget.auth.api.deleteProfilePhoto();
       await widget.auth.updateUser(result.user);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result.message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(result.message)));
       }
       widget.onStatusUpdated?.call();
     } on ApiException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(backgroundColor: ChronoColors.danger, content: Text(e.message)),
+          SnackBar(
+            backgroundColor: ChronoColors.danger,
+            content: Text(e.message),
+          ),
         );
       }
     } finally {
@@ -219,7 +253,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     if (progress == null) return child;
                     return const Padding(
                       padding: EdgeInsets.all(40),
-                      child: CircularProgressIndicator(color: ChronoColors.skyLight),
+                      child: CircularProgressIndicator(
+                        color: ChronoColors.skyLight,
+                      ),
                     );
                   },
                   errorBuilder: (_, _, _) => const Padding(
@@ -241,7 +277,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _openProfilePhotoOptions(UserProfile user) async {
     if (_uploadingPhoto) return;
-    final hasPhoto = user.profilePhotoUrl != null && user.profilePhotoUrl!.isNotEmpty;
+    final hasPhoto =
+        user.profilePhotoUrl != null && user.profilePhotoUrl!.isNotEmpty;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -284,8 +321,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
               if (hasPhoto)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.visibility_outlined, color: ChronoColors.dark),
-                  title: const Text('Lihat Foto Profil', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                  leading: const Icon(
+                    Icons.visibility_outlined,
+                    color: ChronoColors.dark,
+                  ),
+                  title: const Text(
+                    'Lihat Foto Profil',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                  ),
                   onTap: () {
                     Navigator.of(ctx).pop();
                     _openProfilePhotoPreview(user.profilePhotoUrl!, user.name);
@@ -293,8 +336,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.camera_alt_outlined, color: ChronoColors.sky),
-                title: const Text('Ambil dari Kamera', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                leading: const Icon(
+                  Icons.camera_alt_outlined,
+                  color: ChronoColors.sky,
+                ),
+                title: const Text(
+                  'Ambil dari Kamera',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _pickAndUploadProfilePhoto(ImageSource.camera);
@@ -302,8 +351,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.photo_library_outlined, color: ChronoColors.sky),
-                title: const Text('Pilih dari Galeri', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                leading: const Icon(
+                  Icons.photo_library_outlined,
+                  color: ChronoColors.sky,
+                ),
+                title: const Text(
+                  'Pilih dari Galeri',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _pickAndUploadProfilePhoto(ImageSource.gallery);
@@ -312,7 +367,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               if (hasPhoto)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.delete_outline_rounded, color: ChronoColors.danger),
+                  leading: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: ChronoColors.danger,
+                  ),
                   title: const Text(
                     'Hapus Foto Profil',
                     style: TextStyle(
@@ -349,8 +407,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => Dialog(
           backgroundColor: Colors.white,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 24,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -401,9 +464,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                     IconButton(
-                      onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+                      onPressed: submitting
+                          ? null
+                          : () => Navigator.of(ctx).pop(),
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.close_rounded, color: ChronoColors.textMuted),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: ChronoColors.textMuted,
+                      ),
                     ),
                   ],
                 ),
@@ -459,9 +527,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
                     hintText: 'Masukkan kata sandi lama',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
+                    prefixIcon: const Icon(
+                      Icons.lock_outline_rounded,
+                      size: 19,
+                    ),
                     suffixIcon: IconButton(
-                      onPressed: () => setDialogState(() => obscureCurrent = !obscureCurrent),
+                      onPressed: () => setDialogState(
+                        () => obscureCurrent = !obscureCurrent,
+                      ),
                       icon: Icon(
                         obscureCurrent
                             ? Icons.visibility_outlined
@@ -491,9 +564,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     hintText: 'Minimal 6 karakter',
                     prefixIcon: const Icon(Icons.vpn_key_outlined, size: 19),
                     suffixIcon: IconButton(
-                      onPressed: () => setDialogState(() => obscureNew = !obscureNew),
+                      onPressed: () =>
+                          setDialogState(() => obscureNew = !obscureNew),
                       icon: Icon(
-                        obscureNew ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                        obscureNew
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
                         size: 19,
                       ),
                     ),
@@ -517,9 +593,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   textInputAction: TextInputAction.done,
                   decoration: InputDecoration(
                     hintText: 'Ulangi kata sandi baru',
-                    prefixIcon: const Icon(Icons.verified_user_outlined, size: 19),
+                    prefixIcon: const Icon(
+                      Icons.verified_user_outlined,
+                      size: 19,
+                    ),
                     suffixIcon: IconButton(
-                      onPressed: () => setDialogState(() => obscureConfirm = !obscureConfirm),
+                      onPressed: () => setDialogState(
+                        () => obscureConfirm = !obscureConfirm,
+                      ),
                       icon: Icon(
                         obscureConfirm
                             ? Icons.visibility_outlined
@@ -537,7 +618,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: SizedBox(
                         height: 46,
                         child: OutlinedButton(
-                          onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+                          onPressed: submitting
+                              ? null
+                              : () => Navigator.of(ctx).pop(),
                           child: const Text('Batal'),
                         ),
                       ),
@@ -557,19 +640,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                                   if (curr.isEmpty) {
                                     setDialogState(() {
-                                      errorMsg = 'Kata sandi saat ini wajib diisi.';
+                                      errorMsg =
+                                          'Kata sandi saat ini wajib diisi.';
                                     });
                                     return;
                                   }
                                   if (next.length < 6) {
                                     setDialogState(() {
-                                      errorMsg = 'Kata sandi baru minimal 6 karakter.';
+                                      errorMsg =
+                                          'Kata sandi baru minimal 6 karakter.';
                                     });
                                     return;
                                   }
                                   if (next != conf) {
                                     setDialogState(() {
-                                      errorMsg = 'Konfirmasi kata sandi baru tidak cocok.';
+                                      errorMsg =
+                                          'Konfirmasi kata sandi baru tidak cocok.';
                                     });
                                     return;
                                   }
@@ -579,14 +665,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     errorMsg = null;
                                   });
                                   try {
-                                    final msg = await widget.auth.api.updatePassword(
-                                      currentPassword: curr,
-                                      newPassword: next,
-                                      confirmPassword: conf,
-                                    );
+                                    final msg = await widget.auth.api
+                                        .updatePassword(
+                                          currentPassword: curr,
+                                          newPassword: next,
+                                          confirmPassword: conf,
+                                        );
                                     if (ctx.mounted) Navigator.of(ctx).pop();
                                     if (mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
                                         SnackBar(content: Text(msg)),
                                       );
                                     }
@@ -598,7 +687,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   } catch (e) {
                                     setDialogState(() {
                                       submitting = false;
-                                      errorMsg = 'Gagal memperbarui kata sandi: $e';
+                                      errorMsg =
+                                          'Gagal memperbarui kata sandi: $e';
                                     });
                                   }
                                 },
@@ -639,7 +729,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _openAttendanceHistory() async {
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => AttendanceHistoryScreen(auth: widget.auth)),
+      MaterialPageRoute(
+        builder: (_) => AttendanceHistoryScreen(auth: widget.auth),
+      ),
     );
     await _refresh();
     widget.onStatusUpdated?.call();
@@ -662,20 +754,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 borderRadius: BorderRadius.circular(11),
                 border: Border.all(color: ChronoColors.dangerBorder),
               ),
-              child: const Icon(Icons.logout_rounded, color: ChronoColors.danger, size: 20),
+              child: const Icon(
+                Icons.logout_rounded,
+                color: ChronoColors.danger,
+                size: 20,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 'Keluar dari ${widget.auth.brand.appName}?',
-                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ],
         ),
         content: const Text(
           'Apakah Anda yakin ingin keluar? Sesi login Anda pada perangkat ini akan diakhiri.',
-          style: TextStyle(fontSize: 13, color: ChronoColors.textSecondary, height: 1.45),
+          style: TextStyle(
+            fontSize: 13,
+            color: ChronoColors.textSecondary,
+            height: 1.45,
+          ),
         ),
         actions: [
           TextButton(
@@ -683,7 +786,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: const Text('Batal'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: ChronoColors.danger),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: ChronoColors.danger,
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Ya, Keluar'),
           ),
@@ -716,7 +821,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final d = monday.add(Duration(days: i));
       final key = dateFmt.format(d);
       final rec = byDate[key];
-      final isToday = d.year == todayOnly.year &&
+      final isToday =
+          d.year == todayOnly.year &&
           d.month == todayOnly.month &&
           d.day == todayOnly.day;
 
@@ -750,7 +856,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     final history = _monthlyHistory;
     final totalPresentMonth =
-        (history?.hadirOnSite ?? 0) + (history?.wfa ?? 0) + (history?.tugasLuar ?? 0);
+        (history?.hadirOnSite ?? 0) +
+        (history?.wfa ?? 0) +
+        (history?.tugasLuar ?? 0);
     final totalLateMonth = history?.lateCount ?? 0;
     final totalOvertimeMonth = history?.totalOvertimeHours ?? 0;
     final weekItems = _buildCurrentWeekItems();
@@ -787,7 +895,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           // 2. DAILY / WEEKLY CHECK-IN STRIP CARD
                           _buildWeeklyAttendanceCard(
                             weekItems: weekItems,
-                            monthLabel: '${ChronoFormat.monthName(now.month)} ${now.year}',
+                            monthLabel:
+                                '${ChronoFormat.monthName(now.month)} ${now.year}',
                             totalPresentMonth: totalPresentMonth,
                             totalLateMonth: totalLateMonth,
                           ),
@@ -820,9 +929,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     children: [
                                       if (_activeSanctionsCount > 0) ...[
                                         Container(
-                                          constraints: const BoxConstraints(minWidth: 22),
+                                          constraints: const BoxConstraints(
+                                            minWidth: 22,
+                                          ),
                                           height: 22,
-                                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                          ),
                                           alignment: Alignment.center,
                                           decoration: const BoxDecoration(
                                             color: ChronoColors.danger,
@@ -848,13 +961,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                   onTap: _openSanctionsSheet,
                                 ),
-                                const Divider(height: 1, indent: 52, color: ChronoColors.border),
+                                const Divider(
+                                  height: 1,
+                                  indent: 52,
+                                  color: ChronoColors.border,
+                                ),
                                 _AccountMenuTile(
                                   icon: Icons.calendar_month_outlined,
                                   title: 'Riwayat Presensi Bulanan',
                                   onTap: _openAttendanceHistory,
                                 ),
-                                const Divider(height: 1, indent: 52, color: ChronoColors.border),
+                                const Divider(
+                                  height: 1,
+                                  indent: 52,
+                                  color: ChronoColors.border,
+                                ),
                                 _AccountMenuTile(
                                   icon: Icons.my_location_outlined,
                                   title: 'Metode Presensi',
@@ -864,13 +985,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                   onTap: null,
                                 ),
-                                const Divider(height: 1, indent: 52, color: ChronoColors.border),
+                                const Divider(
+                                  height: 1,
+                                  indent: 52,
+                                  color: ChronoColors.border,
+                                ),
                                 _AccountMenuTile(
                                   icon: Icons.camera_alt_outlined,
                                   title: 'Ubah Foto Profil',
                                   onTap: () => _openProfilePhotoOptions(user),
                                 ),
-                                const Divider(height: 1, indent: 52, color: ChronoColors.border),
+                                const Divider(
+                                  height: 1,
+                                  indent: 52,
+                                  color: ChronoColors.border,
+                                ),
                                 _AccountMenuTile(
                                   icon: Icons.lock_reset_rounded,
                                   title: 'Ubah Kata Sandi',
@@ -882,9 +1011,114 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                           const SizedBox(height: 16),
 
+                          // 3B. BIOMETRIK WAJAH (1 AKUN = 1 WAJAH)
+                          ChronoCard(
+                            padding: const EdgeInsets.all(14),
+                            radius: 18,
+                            color: user.hasRegisteredFace
+                                ? ChronoColors.successBg
+                                : ChronoColors.warningBg,
+                            borderColor: user.hasRegisteredFace
+                                ? ChronoColors.successBorder
+                                : ChronoColors.warningBorder,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color: user.hasRegisteredFace
+                                            ? ChronoColors.success.withValues(
+                                                alpha: 0.14,
+                                              )
+                                            : ChronoColors.warning.withValues(
+                                                alpha: 0.16,
+                                              ),
+                                        borderRadius: BorderRadius.circular(11),
+                                      ),
+                                      child: Icon(
+                                        user.hasRegisteredFace
+                                            ? Icons.verified_user_rounded
+                                            : Icons
+                                                  .face_retouching_natural_rounded,
+                                        color: user.hasRegisteredFace
+                                            ? ChronoColors.successDark
+                                            : ChronoColors.warningDark,
+                                        size: 20,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            user.hasRegisteredFace
+                                                ? 'Biometrik Wajah Terdaftar'
+                                                : 'Wajah Belum Terdaftar',
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: user.hasRegisteredFace
+                                                  ? ChronoColors.successDark
+                                                  : ChronoColors.warningDark,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            user.hasRegisteredFace
+                                                ? 'Terkunci untuk 1 akun = 1 wajah. Hubungi Super Admin jika perlu reset data wajah.'
+                                                : 'Daftarkan wajah asli Anda melalui kamera live agar dapat melakukan presensi.',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: user.hasRegisteredFace
+                                                  ? ChronoColors.successDark
+                                                  : ChronoColors.warningDark,
+                                              height: 1.35,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (!user.hasRegisteredFace) ...[
+                                  const SizedBox(height: 12),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton.icon(
+                                      onPressed: _openFaceEnrollment,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: ChronoColors.dark,
+                                        foregroundColor: Colors.white,
+                                        minimumSize: const Size(44, 44),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.face_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text(
+                                        'Daftarkan Wajah Sekarang',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(height: 16),
+
                           // 4. BOTTOM ACCOUNT & LOGOUT STRIP CARD
                           ChronoCard(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
                             radius: 18,
                             child: Row(
                               children: [
@@ -894,7 +1128,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   decoration: BoxDecoration(
                                     color: ChronoColors.skyTint,
                                     borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: ChronoColors.skySoft),
+                                    border: Border.all(
+                                      color: ChronoColors.skySoft,
+                                    ),
                                   ),
                                   child: Icon(
                                     user.uiFlags.showLeaveApprovalMenu
@@ -907,7 +1143,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         user.uiFlags.showLeaveApprovalMenu
@@ -942,7 +1179,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: ChronoColors.danger,
                                       foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                      ),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(10),
                                       ),
@@ -950,7 +1189,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ),
                                     child: const Text(
                                       'Keluar',
-                                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1085,7 +1327,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ],
                     ),
                   ),
-                  const VerticalDivider(width: 18, thickness: 1, color: ChronoColors.border),
+                  const VerticalDivider(
+                    width: 18,
+                    thickness: 1,
+                    color: ChronoColors.border,
+                  ),
                   // Col 2: Status Kepegawaian
                   Expanded(
                     flex: 4,
@@ -1127,7 +1373,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ],
                     ),
                   ),
-                  const VerticalDivider(width: 18, thickness: 1, color: ChronoColors.border),
+                  const VerticalDivider(
+                    width: 18,
+                    thickness: 1,
+                    color: ChronoColors.border,
+                  ),
                   // Col 3: Hadir Bulan Ini
                   Expanded(
                     flex: 4,
@@ -1221,29 +1471,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             color: ChronoColors.skyLight,
                           ),
                         )
-                      : (user.profilePhotoUrl != null && user.profilePhotoUrl!.isNotEmpty)
-                          ? Image.network(
-                              user.profilePhotoUrl!,
-                              width: 60,
-                              height: 60,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Text(
-                                user.initials,
-                                style: ChronoTheme.mono(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: ChronoColors.skyLight,
-                                ),
-                              ),
-                            )
-                          : Text(
-                              user.initials,
-                              style: ChronoTheme.mono(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                color: ChronoColors.skyLight,
-                              ),
+                      : (user.profilePhotoUrl != null &&
+                            user.profilePhotoUrl!.isNotEmpty)
+                      ? Image.network(
+                          user.profilePhotoUrl!,
+                          width: 60,
+                          height: 60,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Text(
+                            user.initials,
+                            style: ChronoTheme.mono(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: ChronoColors.skyLight,
                             ),
+                          ),
+                        )
+                      : Text(
+                          user.initials,
+                          style: ChronoTheme.mono(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: ChronoColors.skyLight,
+                          ),
+                        ),
                 ),
                 Positioned(
                   right: -2,
@@ -1313,7 +1564,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onPressed: _openAttendanceHistory,
                 style: TextButton.styleFrom(
                   foregroundColor: ChronoColors.sky,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   minimumSize: const Size(44, 36),
                 ),
                 child: const Text(
@@ -1363,7 +1617,10 @@ class _WeekDayTile extends StatelessWidget {
     final rec = item.record;
     final status = rec?.status.toUpperCase() ?? '';
     final isPresent =
-        status == 'HADIR_ON_SITE' || status == 'WFA' || status == 'WFH' || status == 'TUGAS_LUAR';
+        status == 'HADIR_ON_SITE' ||
+        status == 'WFA' ||
+        status == 'WFH' ||
+        status == 'TUGAS_LUAR';
     final isLeave = status == 'CUTI' || status == 'SAKIT' || status == 'IZIN';
 
     final IconData icon;
@@ -1395,7 +1652,9 @@ class _WeekDayTile extends StatelessWidget {
         : (isPresent ? ChronoColors.successBorder : ChronoColors.border);
     final bgColor = item.isToday
         ? ChronoColors.skyTint.withValues(alpha: 0.65)
-        : (isPresent ? ChronoColors.successBg.withValues(alpha: 0.55) : ChronoColors.surfaceMuted);
+        : (isPresent
+              ? ChronoColors.successBg.withValues(alpha: 0.55)
+              : ChronoColors.surfaceMuted);
 
     return Container(
       width: 72,
@@ -1403,10 +1662,7 @@ class _WeekDayTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: borderColor,
-          width: item.isToday ? 1.5 : 1,
-        ),
+        border: Border.all(color: borderColor, width: item.isToday ? 1.5 : 1),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1431,7 +1687,9 @@ class _WeekDayTile extends StatelessWidget {
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: item.isToday ? FontWeight.w700 : FontWeight.w500,
-              color: item.isToday ? ChronoColors.skyDark : ChronoColors.textMuted,
+              color: item.isToday
+                  ? ChronoColors.skyDark
+                  : ChronoColors.textMuted,
             ),
           ),
         ],
@@ -1535,12 +1793,18 @@ class _SanctionsScreenState extends State<_SanctionsScreen> {
 
   Future<void> _downloadSp(SanctionModel item) async {
     try {
-      final file = await widget.auth.api.downloadSanctionPdf(item.id, item.level);
+      final file = await widget.auth.api.downloadSanctionPdf(
+        item.id,
+        item.level,
+      );
       await OpenFilex.open(file.path);
     } on ApiException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(backgroundColor: ChronoColors.danger, content: Text(e.message)),
+          SnackBar(
+            backgroundColor: ChronoColors.danger,
+            content: Text(e.message),
+          ),
         );
       }
     }
@@ -1554,129 +1818,144 @@ class _SanctionsScreenState extends State<_SanctionsScreen> {
       body: _loading
           ? const ChronoLoadingState(message: 'Memuat data kedisiplinan...')
           : _error != null
-              ? ChronoErrorState(
-                  title: 'Gagal Memuat Data Sanksi',
-                  message: _error!,
-                  onRetry: _load,
-                )
-              : RefreshIndicator(
-                  color: ChronoColors.sky,
-                  onRefresh: _load,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-                    children: [
-                      ChronoCard(
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Sanksi Aktif',
-                                    style: TextStyle(fontSize: 12, color: ChronoColors.textMuted),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '$_activeCount',
-                                    style: ChronoTheme.mono(
-                                      fontSize: 22,
-                                      color: _activeCount > 0
-                                          ? ChronoColors.danger
-                                          : ChronoColors.success,
-                                    ),
-                                  ),
-                                ],
+          ? ChronoErrorState(
+              title: 'Gagal Memuat Data Sanksi',
+              message: _error!,
+              onRetry: _load,
+            )
+          : RefreshIndicator(
+              color: ChronoColors.sky,
+              onRefresh: _load,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                children: [
+                  ChronoCard(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Sanksi Aktif',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: ChronoColors.textMuted,
+                                ),
                               ),
-                            ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Terlambat Bulan Ini',
-                                    style: TextStyle(fontSize: 12, color: ChronoColors.textMuted),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '$_lateCount kali',
-                                    style: ChronoTheme.mono(fontSize: 22),
-                                  ),
-                                ],
+                              const SizedBox(height: 4),
+                              Text(
+                                '$_activeCount',
+                                style: ChronoTheme.mono(
+                                  fontSize: 22,
+                                  color: _activeCount > 0
+                                      ? ChronoColors.danger
+                                      : ChronoColors.success,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      if (_items.isEmpty)
-                        const ChronoEmptyState(
-                          icon: Icons.verified_user_outlined,
-                          title: 'Catatan Disiplin Bersih',
-                          description: 'Tidak ada sanksi atau surat peringatan pada akun Anda.',
-                        )
-                      else
-                        ..._items.map(
-                          (s) => Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: ChronoCard(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      ChronoStatusTag(
-                                        label: s.levelLabel.isNotEmpty ? s.levelLabel : s.level,
-                                        tone: BadgeTone.danger,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          s.violationName,
-                                          style: const TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'Tanggal: ${ChronoFormat.dateIndo(s.incidentDate)}  |  Status: ${s.displayStatus}',
-                                    style:
-                                        const TextStyle(fontSize: 12, color: ChronoColors.textMuted),
-                                  ),
-                                  if (s.reason != null && s.reason!.trim().isNotEmpty) ...[
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      s.reason!,
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        color: ChronoColors.textSecondary,
-                                        height: 1.4,
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 10),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: OutlinedButton.icon(
-                                      onPressed: () => _downloadSp(s),
-                                      icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
-                                      label: Text(
-                                        'Unduh Surat (${s.levelLabel.isNotEmpty ? s.levelLabel : s.level})',
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                            ],
                           ),
                         ),
-                    ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Terlambat Bulan Ini',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: ChronoColors.textMuted,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '$_lateCount kali',
+                                style: ChronoTheme.mono(fontSize: 22),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 14),
+                  if (_items.isEmpty)
+                    const ChronoEmptyState(
+                      icon: Icons.verified_user_outlined,
+                      title: 'Catatan Disiplin Bersih',
+                      description:
+                          'Tidak ada sanksi atau surat peringatan pada akun Anda.',
+                    )
+                  else
+                    ..._items.map(
+                      (s) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: ChronoCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  ChronoStatusTag(
+                                    label: s.levelLabel.isNotEmpty
+                                        ? s.levelLabel
+                                        : s.level,
+                                    tone: BadgeTone.danger,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      s.violationName,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Tanggal: ${ChronoFormat.dateIndo(s.incidentDate)}  |  Status: ${s.displayStatus}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: ChronoColors.textMuted,
+                                ),
+                              ),
+                              if (s.reason != null &&
+                                  s.reason!.trim().isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  s.reason!,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: ChronoColors.textSecondary,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: () => _downloadSp(s),
+                                  icon: const Icon(
+                                    Icons.picture_as_pdf_outlined,
+                                    size: 17,
+                                  ),
+                                  label: Text(
+                                    'Unduh Surat (${s.levelLabel.isNotEmpty ? s.levelLabel : s.level})',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
     );
   }
 }
