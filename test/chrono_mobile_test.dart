@@ -228,6 +228,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Bantuan Akses Akun'), findsNothing);
 
+        expect(find.text('Server API Aktif'), findsOneWidget);
+
         // Open & close Server Settings dialog
         await tester.ensureVisible(find.text('Ubah'));
         await tester.pumpAndSettle();

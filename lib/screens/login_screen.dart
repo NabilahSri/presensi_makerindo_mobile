@@ -73,7 +73,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: ChronoColors.skySoft),
               ),
-              child: const Icon(Icons.info_outline_rounded, color: ChronoColors.sky, size: 20),
+              child: const Icon(
+                Icons.info_outline_rounded,
+                color: ChronoColors.sky,
+                size: 20,
+              ),
             ),
             const SizedBox(width: 10),
             const Expanded(
@@ -90,12 +94,20 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             Text(
               'Aplikasi Presensi Makerindo Mobile digunakan oleh Karyawan (KARTAP & PKWT) serta peserta Magang/PKL untuk presensi harian berbasis GPS & foto, laporan harian, perizinan, dan catatan kedisiplinan.',
-              style: TextStyle(fontSize: 13, color: ChronoColors.textSecondary, height: 1.5),
+              style: TextStyle(
+                fontSize: 13,
+                color: ChronoColors.textSecondary,
+                height: 1.5,
+              ),
             ),
             SizedBox(height: 12),
             Text(
               'Jika lupa kata sandi atau akun belum aktif, silakan hubungi Super Admin atau Departemen HR/TI perusahaan Anda.',
-              style: TextStyle(fontSize: 13, color: ChronoColors.textSecondary, height: 1.5),
+              style: TextStyle(
+                fontSize: 13,
+                color: ChronoColors.textSecondary,
+                height: 1.5,
+              ),
             ),
           ],
         ),
@@ -106,63 +118,6 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: () => Navigator.of(ctx).pop(),
               child: const Text('Mengerti'),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showServerSettingsModal() {
-    final controller = TextEditingController(text: widget.auth.api.baseUrl);
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Alamat Server API',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Gunakan http://10.0.2.2:8000/api untuk Emulator Android, atau IP lokal komputer (misal http://192.168.1.10:8000/api) untuk perangkat fisik.',
-              style: TextStyle(fontSize: 12, color: ChronoColors.textSecondary, height: 1.45),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Alamat URL API',
-                hintText: 'http://10.0.2.2:8000/api',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final value = controller.text.trim();
-              if (value.isNotEmpty) {
-                await widget.auth.api.setBaseUrl(value);
-                await widget.auth.refreshBranding().catchError((_) {});
-                if (mounted) {
-                  setState(() {});
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Server API diatur ke ${widget.auth.api.baseUrl}')),
-                  );
-                }
-              }
-              if (ctx.mounted) Navigator.of(ctx).pop();
-            },
-            child: const Text('Simpan'),
           ),
         ],
       ),
@@ -181,7 +136,10 @@ class _LoginScreenState extends State<LoginScreen> {
             Expanded(
               child: Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 18,
+                  ),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 420),
                     child: Column(
@@ -194,6 +152,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               size: 54,
                               darkBackground: true,
                               logoUrl: brand.logoUrl,
+                              localLogoPath: brand.localLogoPath,
                             ),
                             const SizedBox(height: 12),
                             ChronoBrandTitle(name: brand.appName, fontSize: 21),
@@ -211,7 +170,10 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 12),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
                               decoration: BoxDecoration(
                                 color: ChronoColors.surface,
                                 borderRadius: BorderRadius.circular(999),
@@ -257,15 +219,15 @@ class _LoginScreenState extends State<LoginScreen> {
                               children: [
                                 Text(
                                   'Masuk ke ${brand.appName}',
-                                  style: Theme.of(context).textTheme.headlineSmall,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.headlineSmall,
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
                                   'Gunakan email dan kata sandi akun karyawan atau magang Anda.',
-                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                        fontSize: 13,
-                                        height: 1.45,
-                                      ),
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(fontSize: 13, height: 1.45),
                                 ),
                                 const SizedBox(height: 20),
 
@@ -275,10 +237,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                     decoration: BoxDecoration(
                                       color: ChronoColors.dangerBg,
                                       borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: ChronoColors.dangerBorder),
+                                      border: Border.all(
+                                        color: ChronoColors.dangerBorder,
+                                      ),
                                     ),
                                     child: Row(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         const Icon(
                                           Icons.error_outline_rounded,
@@ -318,12 +283,19 @@ class _LoginScreenState extends State<LoginScreen> {
                                   textInputAction: TextInputAction.next,
                                   decoration: const InputDecoration(
                                     hintText: 'email@perusahaan.com',
-                                    prefixIcon: Icon(Icons.alternate_email_rounded, size: 19),
+                                    prefixIcon: Icon(
+                                      Icons.alternate_email_rounded,
+                                      size: 19,
+                                    ),
                                   ),
                                   validator: (val) {
                                     final v = val?.trim() ?? '';
-                                    if (v.isEmpty) return 'Alamat email wajib diisi.';
-                                    if (!v.contains('@')) return 'Masukkan format email yang valid.';
+                                    if (v.isEmpty) {
+                                      return 'Alamat email wajib diisi.';
+                                    }
+                                    if (!v.contains('@')) {
+                                      return 'Masukkan format email yang valid.';
+                                    }
                                     return null;
                                   },
                                 ),
@@ -349,7 +321,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                       onTap: _showHelpModal,
                                       borderRadius: BorderRadius.circular(6),
                                       child: const Padding(
-                                        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                          vertical: 2,
+                                        ),
                                         child: Text(
                                           'Lupa Kata Sandi?',
                                           style: TextStyle(
@@ -370,7 +345,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                   onFieldSubmitted: (_) => _handleLogin(),
                                   decoration: InputDecoration(
                                     hintText: 'Masukkan kata sandi',
-                                    prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
+                                    prefixIcon: const Icon(
+                                      Icons.lock_outline_rounded,
+                                      size: 19,
+                                    ),
                                     suffixIcon: IconButton(
                                       tooltip: _obscurePassword
                                           ? 'Tampilkan kata sandi'
@@ -382,7 +360,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                         size: 19,
                                       ),
                                       onPressed: () {
-                                        setState(() => _obscurePassword = !_obscurePassword);
+                                        setState(
+                                          () => _obscurePassword =
+                                              !_obscurePassword,
+                                        );
                                       },
                                     ),
                                   ),
@@ -398,7 +379,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                 SizedBox(
                                   height: 50,
                                   child: ElevatedButton(
-                                    onPressed: _submitting ? null : _handleLogin,
+                                    onPressed: _submitting
+                                        ? null
+                                        : _handleLogin,
                                     child: _submitting
                                         ? const SizedBox(
                                             width: 20,
@@ -413,54 +396,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ],
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Server endpoint bar (useful for local/staging/production setup)
-                        ChronoCard(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          color: ChronoColors.surfaceMuted,
-                          child: Row(
-                            children: [
-                              const Icon(Icons.dns_outlined, size: 18, color: ChronoColors.slate),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Server API Aktif',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: ChronoColors.slate,
-                                      ),
-                                    ),
-                                    Text(
-                                      widget.auth.api.baseUrl,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: ChronoTheme.mono(
-                                        fontSize: 11.5,
-                                        color: ChronoColors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: _showServerSettingsModal,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: ChronoColors.sky,
-                                  minimumSize: const Size(44, 44),
-                                ),
-                                child: const Text(
-                                  'Ubah',
-                                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-                                ),
-                              ),
-                            ],
                           ),
                         ),
                       ],

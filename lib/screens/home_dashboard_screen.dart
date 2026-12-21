@@ -8,6 +8,7 @@ import '../theme/chrono_theme.dart';
 import '../widgets/chrono_logo.dart';
 import '../widgets/chrono_widgets.dart';
 import 'attendance_history_screen.dart';
+import 'face_liveness_scanner_screen.dart';
 import 'mobile_checkin_screen.dart';
 
 class HomeDashboardScreen extends StatefulWidget {
@@ -117,7 +118,29 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     }
   }
 
+  bool _requiresFaceEnrollment(UserProfile user, AttendanceTodayData today) {
+    return today.faceRecognitionEnabled &&
+        !today.hasRegisteredFace &&
+        !user.hasRegisteredFace;
+  }
+
   Future<void> _openCheckIn(AttendanceTodayData today, CheckInMode mode) async {
+    final user = widget.auth.user;
+    if (user != null && _requiresFaceEnrollment(user, today)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: ChronoColors.warningDark,
+            content: Text(
+              'Presensi terkunci. Daftarkan wajah Anda terlebih dahulu (1 akun = 1 wajah).',
+            ),
+          ),
+        );
+      }
+      await _openFaceEnrollment();
+      return;
+    }
+
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
@@ -140,10 +163,26 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           officeLatitude: today.officeLatitude,
           officeLongitude: today.officeLongitude,
           officeRadiusMeters: today.officeRadiusMeters,
+          faceRecognitionEnabled: today.faceRecognitionEnabled,
+          faceLivenessRequired: today.faceLivenessRequired,
+          antiFakeGpsEnabled: today.antiFakeGpsEnabled,
+          maxGpsAccuracyMeters: today.maxGpsAccuracyMeters,
         ),
       ),
     );
     await _refreshAll();
+  }
+
+  Future<void> _openFaceEnrollment() async {
+    final enrolled = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            FaceLivenessScannerScreen(auth: widget.auth, purpose: 'ENROLL'),
+      ),
+    );
+    if (enrolled == true) {
+      await _refreshAll();
+    }
   }
 
   @override
@@ -164,6 +203,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
               size: 32,
               darkBackground: true,
               logoUrl: brand.logoUrl,
+              localLogoPath: brand.localLogoPath,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -558,6 +598,87 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             ),
           ],
         ),
+      );
+    }
+
+    if (!today.hasCheckedOut && _requiresFaceEnrollment(user, today)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: ChronoColors.warning.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: ChronoColors.warning.withValues(alpha: 0.55),
+              ),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.lock_person_rounded,
+                  color: Color(0xFFFDE68A),
+                  size: 20,
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Presensi Terkunci: Wajah Belum Terdaftar',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFFFEF3C7),
+                        ),
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        'Anda tidak dapat melakukan presensi masuk atau pulang sebelum mendaftarkan wajah asli Anda (1 akun = 1 wajah).',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFFFDE68A),
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 48,
+            child: ElevatedButton.icon(
+              onPressed: _openFaceEnrollment,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: ChronoColors.sky,
+                foregroundColor: Colors.white,
+              ),
+              icon: const Icon(Icons.face_retouching_natural_rounded, size: 19),
+              label: const Text('Daftarkan Wajah Terlebih Dahulu'),
+            ),
+          ),
+          if (!today.hasCheckedIn) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: () => widget.onNavigateTab(2),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
+                ),
+                icon: const Icon(Icons.event_note_outlined, size: 17),
+                label: const Text('Ajukan Cuti / Tugas Luar / WFA'),
+              ),
+            ),
+          ],
+        ],
       );
     }
 
