@@ -37,7 +37,9 @@ Future<void> showLocationRequiredDialog(
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              isPermissionDenied ? 'Izin Lokasi Diperlukan' : 'Lokasi (GPS) Tidak Aktif',
+              isPermissionDenied
+                  ? 'Izin Lokasi Diperlukan'
+                  : 'Lokasi (GPS) Tidak Aktif',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             ),
           ),
@@ -172,12 +174,32 @@ class ChronoStatusTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, border, fg) = switch (tone) {
-      BadgeTone.sky => (ChronoColors.skyTint, ChronoColors.skySoft, ChronoColors.skyDark),
-      BadgeTone.success => (ChronoColors.successBg, ChronoColors.successBorder, ChronoColors.successDark),
-      BadgeTone.warning => (ChronoColors.warningBg, ChronoColors.warningBorder, ChronoColors.warningDark),
-      BadgeTone.danger => (ChronoColors.dangerBg, ChronoColors.dangerBorder, ChronoColors.dangerDark),
+      BadgeTone.sky => (
+        ChronoColors.skyTint,
+        ChronoColors.skySoft,
+        ChronoColors.skyDark,
+      ),
+      BadgeTone.success => (
+        ChronoColors.successBg,
+        ChronoColors.successBorder,
+        ChronoColors.successDark,
+      ),
+      BadgeTone.warning => (
+        ChronoColors.warningBg,
+        ChronoColors.warningBorder,
+        ChronoColors.warningDark,
+      ),
+      BadgeTone.danger => (
+        ChronoColors.dangerBg,
+        ChronoColors.dangerBorder,
+        ChronoColors.dangerDark,
+      ),
       BadgeTone.dark => (ChronoColors.dark, ChronoColors.slate, Colors.white),
-      BadgeTone.neutral => (ChronoColors.surfaceMuted, ChronoColors.border, ChronoColors.slate),
+      BadgeTone.neutral => (
+        ChronoColors.surfaceMuted,
+        ChronoColors.border,
+        ChronoColors.slate,
+      ),
     };
 
     return Container(
@@ -201,10 +223,10 @@ class ChronoStatusTag extends StatelessWidget {
           Text(
             label,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: fg,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.2,
-                ),
+              color: fg,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.2,
+            ),
           ),
         ],
       ),
@@ -279,7 +301,9 @@ class _LiveClockBadgeState extends State<LiveClockBadge> {
             style: ChronoTheme.mono(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: widget.darkSurface ? Colors.white : ChronoColors.textPrimary,
+              color: widget.darkSurface
+                  ? Colors.white
+                  : ChronoColors.textPrimary,
             ),
           ),
           const SizedBox(width: 4),
@@ -288,7 +312,9 @@ class _LiveClockBadgeState extends State<LiveClockBadge> {
             style: ChronoTheme.mono(
               fontSize: 10,
               fontWeight: FontWeight.w700,
-              color: widget.darkSurface ? ChronoColors.skyLight : ChronoColors.sky,
+              color: widget.darkSurface
+                  ? ChronoColors.skyLight
+                  : ChronoColors.sky,
             ),
           ),
         ],
@@ -324,9 +350,9 @@ class ChronoLoadingState extends StatelessWidget {
               message,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: ChronoColors.textSecondary,
-                    fontWeight: FontWeight.w500,
-                  ),
+                color: ChronoColors.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ],
         ),
@@ -359,22 +385,26 @@ class ChronoErrorState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline_rounded, color: ChronoColors.danger, size: 32),
+              const Icon(
+                Icons.error_outline_rounded,
+                color: ChronoColors.danger,
+                size: 32,
+              ),
               const SizedBox(height: 10),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: ChronoColors.dangerDark,
-                    ),
+                  color: ChronoColors.dangerDark,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: ChronoColors.dangerDark,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: ChronoColors.dangerDark),
               ),
               const SizedBox(height: 16),
               ElevatedButton.icon(
@@ -437,14 +467,13 @@ class ChronoEmptyState extends StatelessWidget {
               Text(
                 description,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.45),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(height: 1.45),
               ),
               if (actionLabel != null && onAction != null) ...[
                 const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: onAction,
-                  child: Text(actionLabel!),
-                ),
+                ElevatedButton(onPressed: onAction, child: Text(actionLabel!)),
               ],
             ],
           ),

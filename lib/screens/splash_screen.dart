@@ -33,9 +33,10 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 650),
     );
     _fadeAnim = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
-    _scaleAnim = Tween<double>(begin: 0.9, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
-    );
+    _scaleAnim = Tween<double>(
+      begin: 0.9,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
     _controller.forward();
   }
 
@@ -64,7 +65,10 @@ class _SplashScreenState extends State<SplashScreen>
             child: ScaleTransition(
               scale: _scaleAnim,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 32,
+                ),
                 child: Column(
                   children: [
                     const Spacer(flex: 3),
@@ -81,6 +85,7 @@ class _SplashScreenState extends State<SplashScreen>
                         size: 80,
                         darkBackground: true,
                         logoUrl: widget.brand.logoUrl,
+                        localLogoPath: widget.brand.localLogoPath,
                       ),
                     ),
                     const SizedBox(height: 22),
