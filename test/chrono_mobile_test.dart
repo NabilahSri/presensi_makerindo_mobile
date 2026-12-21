@@ -228,8 +228,16 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Bantuan Akses Akun'), findsNothing);
 
-        // Pengaturan Server API dikelola terpusat dari Web Portal (tidak tampil di layar login mobile)
-        expect(find.text('Server API Aktif'), findsNothing);
+        expect(find.text('Server API Aktif'), findsOneWidget);
+
+        // Open & close Server Settings dialog
+        await tester.ensureVisible(find.text('Ubah'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ubah'));
+        await tester.pumpAndSettle();
+        expect(find.text('Alamat Server API'), findsOneWidget);
+        await tester.tap(find.text('Batal'));
+        await tester.pumpAndSettle();
         expect(find.text('Alamat Server API'), findsNothing);
       },
     );
