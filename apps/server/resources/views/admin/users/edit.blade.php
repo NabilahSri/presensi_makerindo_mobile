@@ -152,6 +152,54 @@
                 </div>
             </form>
         </div>
+
+        <!-- Biometrik Wajah (1 Akun = 1 Wajah) -->
+        <div class="mt-6 bg-white/95 rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-start gap-4">
+                    <div class="w-14 h-14 rounded-2xl {{ $user->hasRegisteredFace() ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-slate-100 border-slate-200 text-slate-500' }} border flex items-center justify-center shrink-0">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 class="text-sm font-bold text-slate-900">Biometrik Wajah (1 Akun = 1 Wajah)</h3>
+                            @if ($user->hasRegisteredFace())
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    Terdaftar &amp; Terkunci
+                                </span>
+                            @else
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                    Belum Terdaftar
+                                </span>
+                            @endif
+                        </div>
+                        <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                            @if ($user->hasRegisteredFace())
+                                Wajah terdaftar pada <strong class="font-mono text-slate-700">{{ $user->face_registered_at?->format('d/m/Y H:i') }} WIB</strong> ({{ $user->face_model_version ?? 'mobilefacenet-v1' }}).
+                                Presensi hanya dapat dilakukan oleh pemilik wajah ini. Reset data wajah hanya jika karyawan perlu mendaftar ulang.
+                            @else
+                                Karyawan belum mendaftarkan biometrik wajahnya. Pendaftaran dilakukan langsung dari aplikasi mobile melalui pemindaian wajah bergerak (liveness).
+                            @endif
+                        </p>
+                    </div>
+                </div>
+
+                @if ($user->hasRegisteredFace())
+                    <form action="{{ route('admin.users.reset-face', $user) }}" method="POST" class="shrink-0"
+                        onsubmit='return chronoConfirmForm(event, this, { title: "Reset Data Wajah", message: @json("Reset data biometrik wajah milik " . $user->name . "? Karyawan perlu mendaftar ulang wajah aslinya di aplikasi mobile."), confirmText: "Ya, Reset Wajah" })'>
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit"
+                            class="px-4 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition cursor-pointer">
+                            Reset Data Wajah
+                        </button>
+                    </form>
+                @endif
+            </div>
+        </div>
     </div>
 
     <script>

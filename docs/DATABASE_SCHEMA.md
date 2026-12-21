@@ -16,16 +16,18 @@ erDiagram
     users ||--o{ employee_sanctions : "menerbitkan (issued_by)"
     sanction_rules ||--o{ employee_sanctions : "acuan aturan"
     users ||--o{ personal_access_tokens : "tokenable"
+    users ||--o{ face_verification_challenges : "sesi liveness"
 ```
 
 ## 2. Daftar Tabel Domain Aktif
 
 | Tabel | Primary Key | Kolom Inti | Keterangan |
 |---|---|---|---|
-| `users` | `id` (UUID) | `name`, `email` (unique), `profile_photo_path`, `password`, `employment_type` (`KARTAP`, `PKWT`, `INTERN`), `can_approve_leaves` (bool) | Akun pengguna portal & mobile |
+| `users` | `id` (UUID) | `name`, `email` (unique), `profile_photo_path`, `face_embedding`, `face_reference_photo_path`, `face_registered_at`, `face_model_version`, `password`, `employment_type` (`KARTAP`, `PKWT`, `INTERN`), `can_approve_leaves` (bool) | Akun pengguna portal & mobile beserta vektor biometrik wajah (1 akun = 1 wajah) |
 | `roles` | `id` (UUID) | `name` (unique: `super_admin`, `ceo`, `karyawan`, `intern`), `display_name`, `is_attendance_required` (bool) | Master peran aplikasi |
 | `role_users` | `(user_id, role_id)` | `user_id` (FK), `role_id` (FK) | Pivot many-to-many user <-> role |
-| `attendances` | `id` (UUID) | `user_id` (FK), `date`, `time_in`, `time_out`, `status` (`HADIR_ON_SITE`, `WFA`, `TUGAS_LUAR`, `CUTI`, `SAKIT`, `IZIN`, `ALPHA`), `method` (`FACIAL_LOCATION`, `FORM`), `face_image_path`, `checkout_face_image_path`, `latitude`, `longitude`, `checkout_latitude`, `checkout_longitude`, `is_late`, `overtime_hours` | Log presensi masuk & pulang (GPS + foto) |
+| `attendances` | `id` (UUID) | `user_id` (FK), `date`, `time_in`, `time_out`, `status` (`HADIR_ON_SITE`, `WFA`, `TUGAS_LUAR`, `CUTI`, `SAKIT`, `IZIN`, `ALPHA`), `method` (`FACIAL_LOCATION`, `FORM`), `face_image_path`, `face_match_score`, `liveness_verified`, `checkout_face_image_path`, `checkout_face_match_score`, `checkout_liveness_verified`, `liveness_metadata`, `latitude`, `longitude`, `gps_accuracy`, `checkout_latitude`, `checkout_longitude`, `checkout_gps_accuracy`, `location_security_flags`, `is_late`, `overtime_hours` | Log presensi masuk & pulang (GPS anti-spoof + biometrik wajah & liveness) |
+| `face_verification_challenges` | `id` (UUID) | `user_id` (FK), `token` (unique), `purpose` (`ENROLL`, `CHECK_IN`, `CHECK_OUT`), `challenges` (JSON), `expires_at`, `used_at` | Tantangan liveness acak & nonce token sekali pakai untuk anti-spoofing |
 | `daily_reports` | `id` (UUID) | `user_id` (FK), `date`, `morning_submitted_at`, `morning_planned_tasks`, `evening_submitted_at`, `evening_completed_tasks`, `evening_pending_tasks`, `evening_additional_tasks`, `status` (`MORNING_ONLY`, `COMPLETED`) | Laporan tugas pagi & sore |
 | `leave_requests` | `id` (UUID) | `user_id` (FK), `type` (`SAKIT`, `IZIN`, `WFA`, `CUTI`, `TUGAS_LUAR`), `start_date`, `end_date`, `reason`, `attachment_path`, `status` (`PENDING`, `APPROVED`, `REJECTED`), `approved_by` (FK nullable), `rejection_reason` | Pengajuan & persetujuan izin |
 | `sanction_rules` | `id` (UUID) | `code` (unique), `name`, `category` (`DISIPLIN_WAKTU`, `KEHADIRAN`, `KINERJA_TUGAS`, `ETIKA_SOP`), `trigger_type` (`AUTO_LATE`, `AUTO_ALPHA`, `MANUAL`), `threshold_count`, `default_level`, `description`, `is_active` | Aturan deteksi & level sanksi |

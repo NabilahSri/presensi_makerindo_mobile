@@ -82,6 +82,9 @@ class AttendanceService
      */
     public function getAttendancePolicySettings(): array
     {
+        $thresholdRaw = (float) Setting::getValue('face_match_threshold', '0.75');
+        $faceMatchThreshold = round(max(0.50, min(0.95, $thresholdRaw)), 2);
+
         return [
             'wfh_enabled' => Setting::getValue('wfh_enabled', '1') !== '0',
             'wfh_monthly_quota_days' => max(0, (int) Setting::getValue('wfh_monthly_quota_days', 0)),
@@ -89,6 +92,11 @@ class AttendanceService
             'intern_require_geofence' => Setting::getValue('intern_require_geofence', '0') === '1',
             'wfo_require_photo' => Setting::getValue('wfo_require_photo', '1') !== '0',
             'wfh_require_photo' => Setting::getValue('wfh_require_photo', '1') !== '0',
+            'face_recognition_enabled' => Setting::getValue('face_recognition_enabled', '1') !== '0',
+            'face_liveness_required' => Setting::getValue('face_liveness_required', '1') !== '0',
+            'face_match_threshold' => $faceMatchThreshold,
+            'anti_fake_gps_enabled' => Setting::getValue('anti_fake_gps_enabled', '1') !== '0',
+            'max_gps_accuracy_meters' => max(20, min(1000, (int) Setting::getValue('max_gps_accuracy_meters', 150))),
             'wfh_min_lead_days' => max(0, (int) Setting::getValue('wfh_min_lead_days', 1)),
             'izin_min_lead_days' => max(0, (int) Setting::getValue('izin_min_lead_days', 1)),
             'cuti_min_lead_days' => max(0, (int) Setting::getValue('cuti_min_lead_days', 7)),

@@ -204,6 +204,23 @@ class LocationAttendanceTest extends TestCase
             'presence_type' => 'ON_SITE',
         ])->assertStatus(401);
 
+        // 0b. Jika wajah belum terdaftar saat face recognition aktif -> wajib ditolak (422 FACE_NOT_REGISTERED)
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson(route('api.attendances.location-check-in'), [
+                'latitude' => -6.20880000,
+                'longitude' => 106.84560000,
+                'presence_type' => 'ON_SITE',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('error_code', 'FACE_NOT_REGISTERED');
+
+        // Simulasikan pengguna telah mendaftarkan biometrik wajah
+        $intern->update([
+            'face_embedding' => json_encode(array_fill(0, 192, 0.072169)),
+            'face_registered_at' => now(),
+            'face_model_version' => 'mobilefacenet-v1',
+        ]);
+
         // 1. Check-in via API terotentikasi
         $responseIn = $this->withHeader('Authorization', 'Bearer '.$token)
             ->postJson(route('api.attendances.location-check-in'), [

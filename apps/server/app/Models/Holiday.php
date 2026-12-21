@@ -35,6 +35,7 @@ class Holiday extends Model
 
         $holidays = self::whereYear('date', $year)
             ->whereMonth('date', $month)
+            ->whereIn('type', ['NASIONAL', 'INTERNAL'])
             ->pluck('date')
             ->map(fn ($d) => Carbon::parse($d)->toDateString())
             ->toArray();
