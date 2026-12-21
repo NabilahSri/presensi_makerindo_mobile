@@ -191,7 +191,7 @@
                             <th class="px-4 py-3.5 whitespace-nowrap">Tanggal</th>
                             <th class="px-4 py-3.5 whitespace-nowrap">Masuk / Pulang</th>
                             <th class="px-4 py-3.5 whitespace-nowrap">Durasi Kerja</th>
-                            <th class="px-4 py-3.5 whitespace-nowrap">Foto</th>
+                            <th class="px-4 py-3.5 whitespace-nowrap">Verifikasi Wajah</th>
                             <th class="px-4 py-3.5 whitespace-nowrap">Status &amp; Metode</th>
                             <th class="px-4 py-3.5 text-center whitespace-nowrap">Ketepatan</th>
                             <th class="pl-4 pr-6 py-3.5 text-right whitespace-nowrap">Kelebihan</th>
@@ -254,35 +254,19 @@
                                     @endif
                                 </td>
 
-                                <!-- Foto Presensi (Masuk & Pulang, klik untuk zoom) -->
+                                <!-- Status Verifikasi Biometrik Wajah (Tanpa Gambar) -->
                                 <td class="px-4 py-3.5 whitespace-nowrap">
-                                    @if ($att->face_image_url || $att->checkout_face_image_url)
-                                        @php
-                                            $photoDateLabel = \Carbon\Carbon::parse($att->date)->translatedFormat('d M Y');
-                                            $empName = $att->user->name ?? 'Karyawan';
-                                        @endphp
-                                        <div class="flex items-center gap-1.5">
-                                            @if ($att->face_image_url)
-                                                <button type="button"
-                                                    onclick='openAttendancePhotoModal(@json($att->face_image_url), @json($empName . " - Foto Masuk"), @json($photoDateLabel . ($att->time_in ? " • " . substr($att->time_in, 0, 5) . " WIB" : "")))'
-                                                    class="inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-lg bg-emerald-50/70 hover:bg-emerald-100/80 border border-emerald-200 text-[11px] font-bold text-emerald-800 transition cursor-pointer whitespace-nowrap"
-                                                    title="Klik untuk memperbesar foto masuk">
-                                                    <img src="{{ $att->face_image_url }}" alt="Foto Masuk"
-                                                        style="width: 22px; height: 22px; object-fit: cover;"
-                                                        class="rounded border border-emerald-200 shrink-0" loading="lazy">
-                                                    <span>Masuk</span>
-                                                </button>
+                                    @if ($att->face_match_score !== null || $att->liveness_verified || $att->checkout_face_match_score !== null || $att->checkout_liveness_verified)
+                                        <div class="flex flex-col gap-1">
+                                            @if ($att->face_match_score !== null || $att->liveness_verified)
+                                                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 w-fit">
+                                                    Masuk{{ $att->face_match_score !== null ? ' · ' . round($att->face_match_score * 100) . '%' : '' }}
+                                                </span>
                                             @endif
-                                            @if ($att->checkout_face_image_url)
-                                                <button type="button"
-                                                    onclick='openAttendancePhotoModal(@json($att->checkout_face_image_url), @json($empName . " - Foto Pulang"), @json($photoDateLabel . ($att->time_out ? " • " . substr($att->time_out, 0, 5) . " WIB" : "")))'
-                                                    class="inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-lg bg-sky-50/70 hover:bg-sky-100/80 border border-sky-200 text-[11px] font-bold text-sky-800 transition cursor-pointer whitespace-nowrap"
-                                                    title="Klik untuk memperbesar foto pulang">
-                                                    <img src="{{ $att->checkout_face_image_url }}" alt="Foto Pulang"
-                                                        style="width: 22px; height: 22px; object-fit: cover;"
-                                                        class="rounded border border-sky-200 shrink-0" loading="lazy">
-                                                    <span>Pulang</span>
-                                                </button>
+                                            @if ($att->checkout_face_match_score !== null || $att->checkout_liveness_verified)
+                                                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-[11px] font-bold text-sky-800 w-fit">
+                                                    Pulang{{ $att->checkout_face_match_score !== null ? ' · ' . round($att->checkout_face_match_score * 100) . '%' : '' }}
+                                                </span>
                                             @endif
                                         </div>
                                     @else
