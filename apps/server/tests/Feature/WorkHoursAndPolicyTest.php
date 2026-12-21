@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\Attendance;
 use App\Models\DailyReport;
+use App\Models\Holiday;
 use App\Models\LeaveRequest;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AttendanceService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -292,5 +294,79 @@ class WorkHoursAndPolicyTest extends TestCase
                 && $ta['completed_items'] >= 1
                 && $ta['pending_items'] >= 1;
         });
+    }
+
+    public function test_admin_can_sync_national_holidays_from_calendar_api_and_preserve_internal_holidays(): void
+    {
+        $admin = User::where('email', 'admin@test.com')->firstOrFail();
+
+        Holiday::updateOrCreate(
+            ['date' => '2026-08-17'],
+            ['name' => 'HUT Internal Perusahaan', 'type' => 'INTERNAL']
+        );
+
+        Http::fake([
+            'api-harilibur.vercel.app/*' => Http::response([
+                [
+                    'holiday_date' => '2026-01-01',
+                    'holiday_name' => 'Tahun Baru 2026 Masehi',
+                    'is_national_holiday' => true,
+                ],
+                [
+                    'holiday_date' => '2026-12-24',
+                    'holiday_name' => 'Cuti Bersama Natal',
+                    'is_national_holiday' => true,
+                ],
+                [
+                    'holiday_date' => '2026-08-17',
+                    'holiday_name' => 'Hari Kemerdekaan RI',
+                    'is_national_holiday' => true,
+                ],
+            ], 200),
+        ]);
+
+        $syncRes = $this->actingAs($admin)->post(route('admin.settings.holidays.sync'), [
+            'year' => 2026,
+        ]);
+        $syncRes->assertRedirect(route('admin.settings.index', ['holiday_year' => 2026]));
+
+        // Libur nasional tersimpan
+        $this->assertDatabaseHas('holidays', [
+            'date' => '2026-01-01',
+            'name' => 'Tahun Baru 2026 Masehi',
+            'type' => 'NASIONAL',
+        ]);
+        // Cuti Bersama DIKECUALIKAN sesuai kebijakan kantor
+        $this->assertDatabaseMissing('holidays', [
+            'date' => '2026-12-24',
+            'type' => 'CUTI_BERSAMA',
+        ]);
+        // Libur internal tetap terjaga
+        $this->assertDatabaseHas('holidays', [
+            'date' => '2026-08-17',
+            'name' => 'HUT Internal Perusahaan',
+            'type' => 'INTERNAL',
+        ]);
+
+        $settingsPage = $this->actingAs($admin)->get(route('admin.settings.index', ['holiday_year' => 2026]));
+        $settingsPage->assertOk();
+        $settingsPage->assertDontSee('holiday-cal-grid');
+        $settingsPage->assertSee('office-geofence-map');
+        $settingsPage->assertSee('mobile_api_base_url');
+
+        // Admin dapat mengatur nama aplikasi, slogan, dan alamat Server API Mobile di Web
+        $this->actingAs($admin)->put(route('admin.settings.update'), [
+            'app_name' => 'Presensi Makerindo Pro',
+            'app_slogan' => 'Presensi Biometrik & Anti Fake GPS',
+            'mobile_api_base_url' => 'https://api.makerindo.test',
+            'late_tolerance_minutes' => 15,
+            'overtime_tolerance_minutes' => 30,
+        ])->assertRedirect();
+
+        $this->getJson('/api/branding')
+            ->assertOk()
+            ->assertJsonPath('data.app_name', 'Presensi Makerindo Pro')
+            ->assertJsonPath('data.app_slogan', 'Presensi Biometrik & Anti Fake GPS')
+            ->assertJsonPath('data.api_base_url', 'https://api.makerindo.test/api');
     }
 }

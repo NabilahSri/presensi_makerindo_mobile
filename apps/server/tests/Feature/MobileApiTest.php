@@ -26,6 +26,12 @@ class MobileApiTest extends TestCase
 
         // Pastikan fixture manager@test.com selalu memiliki hak persetujuan di dalam transaksi test
         User::where('email', 'manager@test.com')->update(['can_approve_leaves' => true]);
+
+        // Test legacy di kelas ini fokus pada alur harian/geofence/cuti tanpa payload embedding;
+        // verifikasi ketat face recognition, liveness, dan anti-fake-GPS diuji penuh di FaceRecognitionAndAntiFakeGpsTest.
+        Setting::updateOrCreate(['key' => 'face_recognition_enabled'], ['value' => '0']);
+        Setting::updateOrCreate(['key' => 'face_liveness_required'], ['value' => '0']);
+        Setting::updateOrCreate(['key' => 'intern_require_geofence'], ['value' => '0']);
     }
 
     public function test_mobile_login_profile_password_and_logout_flow(): void
@@ -163,7 +169,7 @@ class MobileApiTest extends TestCase
             ->assertJsonPath('success', true);
 
         $this->assertNotNull($checkoutRes->json('attendance.time_out'));
-        $this->assertNotEmpty($checkoutRes->json('attendance.checkout_face_image_url'));
+        $this->assertNull($checkoutRes->json('attendance.checkout_face_image_url'));
 
         // 8. Cek riwayat presensi & laporan tugas (pastikan format tanggal Y-m-d tanpa pergeseran UTC)
         $this->withHeader('Authorization', 'Bearer '.$token)
@@ -440,7 +446,7 @@ class MobileApiTest extends TestCase
         $wfhCheckIn->assertStatus(201);
         $this->assertNotNull($wfhCheckIn->json('attendance.time_in'));
         $this->assertNull($wfhCheckIn->json('attendance.time_out'));
-        $this->assertNotEmpty($wfhCheckIn->json('attendance.face_image_url'));
+        $this->assertNull($wfhCheckIn->json('attendance.face_image_url'));
 
         // 4. Daily Report tidak bisa ditimpa ulang lewat /reports/morning setelah COMPLETED
         $this->withHeader('Authorization', 'Bearer '.$empToken)
@@ -626,7 +632,7 @@ class MobileApiTest extends TestCase
             ->assertJsonPath('is_within_radius', true)
             ->assertJsonPath('attendance.status', 'HADIR_ON_SITE')
             ->assertJsonPath('attendance.method', 'FACIAL_LOCATION');
-        $this->assertNotEmpty($res->json('attendance.face_image_url'));
+        $this->assertNull($res->json('attendance.face_image_url'));
     }
 
     public function test_checkout_enforces_photo_gps_and_onsite_geofence_while_wfa_is_radius_free(): void
@@ -699,7 +705,7 @@ class MobileApiTest extends TestCase
         $onsiteOut->assertOk()
             ->assertJsonPath('is_within_radius', true);
         $this->assertNotNull($onsiteOut->json('attendance.time_out'));
-        $this->assertNotEmpty($onsiteOut->json('attendance.checkout_face_image_url'));
+        $this->assertNull($onsiteOut->json('attendance.checkout_face_image_url'));
 
         // B. Karyawan WFA + Daily Report COMPLETED -> bebas radius tapi tetap wajib foto & GPS
         Attendance::create([
@@ -733,7 +739,7 @@ class MobileApiTest extends TestCase
 
         $wfaOut->assertOk();
         $this->assertNotNull($wfaOut->json('attendance.time_out'));
-        $this->assertNotEmpty($wfaOut->json('attendance.checkout_face_image_url'));
+        $this->assertNull($wfaOut->json('attendance.checkout_face_image_url'));
     }
 
     public function test_dynamic_work_start_and_end_time_settings_drive_late_and_overtime_calculation(): void
