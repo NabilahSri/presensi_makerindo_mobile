@@ -15,6 +15,7 @@ use App\Models\Attendance;
 use App\Models\DailyReport;
 use App\Models\LeaveRequest;
 use App\Services\AttendanceService;
+use App\Services\LocationSecurityService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -39,9 +40,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
         Route::get('/', fn () => redirect()->route('admin.dashboard'));
         Route::resource('users', UserController::class)->except(['show']);
+        Route::delete('/users/{user}/face', [UserController::class, 'resetFace'])->name('users.reset-face');
         Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
         Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');
         Route::post('/settings/holidays', [SettingController::class, 'storeHoliday'])->name('settings.holidays.store');
+        Route::post('/settings/holidays/sync', [SettingController::class, 'syncHolidays'])->name('settings.holidays.sync');
         Route::delete('/settings/holidays/{holiday}', [SettingController::class, 'destroyHoliday'])->name('settings.holidays.destroy');
 
         // Attendance Logs & Manual Override
@@ -103,11 +106,14 @@ Route::middleware('auth')->group(function () {
 });
 
 // API Endpoint for Location Attendance Check-in (Terproteksi Bearer Token + Kebijakan Mobile)
-Route::middleware('auth.api')->post('/api/attendances/location-check-in', function (Request $request, AttendanceService $attendanceService) {
+Route::middleware('auth.api')->post('/api/attendances/location-check-in', function (Request $request, AttendanceService $attendanceService, LocationSecurityService $locationSecurityService) {
     $validated = $request->validate([
         'latitude' => 'required|numeric|between:-90,90',
         'longitude' => 'required|numeric|between:-180,180',
         'presence_type' => 'required|in:ON_SITE,WFA,TUGAS_LUAR,AUTO',
+        'is_mock_location' => 'nullable',
+        'gps_accuracy' => 'nullable|numeric|min:0|max:100000',
+        'location_security_signals' => 'nullable',
         'notes' => 'nullable|string|max:255',
     ]);
 
@@ -117,6 +123,27 @@ Route::middleware('auth.api')->post('/api/attendances/location-check-in', functi
     $existing = Attendance::where('user_id', $user->id)
         ->whereDate('date', $today)
         ->first();
+
+    $policy = $attendanceService->getAttendancePolicySettings();
+    if ($policy['face_recognition_enabled'] && ! $user->hasRegisteredFace()) {
+        return response()->json([
+            'success' => false,
+            'error_code' => 'FACE_NOT_REGISTERED',
+            'message' => 'Wajah Anda belum terdaftar di sistem. Silakan daftarkan wajah Anda terlebih dahulu sebelum melakukan presensi.',
+        ], 422);
+    }
+
+    if ($policy['anti_fake_gps_enabled']) {
+        $locationSecurityService->validateLocationIntegrity(
+            user: $user,
+            latitude: (float) $validated['latitude'],
+            longitude: (float) $validated['longitude'],
+            isMockLocation: filter_var($request->input('is_mock_location', false), FILTER_VALIDATE_BOOLEAN),
+            gpsAccuracy: $request->filled('gps_accuracy') ? (float) $request->input('gps_accuracy') : null,
+            signalsRaw: $request->input('location_security_signals'),
+            referenceAttendance: ($existing && $existing->time_in && $existing->time_out === null) ? $existing : null,
+        );
+    }
 
     // Jika sudah check-in dan belum check-out -> proses check-out wajib lulus gate Daily Report sore COMPLETED
     if ($existing && $existing->time_in && $existing->time_out === null) {

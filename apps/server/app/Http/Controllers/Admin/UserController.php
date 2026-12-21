@@ -109,8 +109,37 @@ class UserController extends Controller
             Storage::disk('public')->delete($user->profile_photo_path);
         }
 
+        if (! empty($user->face_reference_photo_path) && Storage::disk('public')->exists($user->face_reference_photo_path)) {
+            Storage::disk('public')->delete($user->face_reference_photo_path);
+        }
+
         $user->delete();
 
         return redirect()->route('admin.users.index')->with('success', 'Karyawan berhasil dihapus.');
+    }
+
+    /**
+     * Reset data biometrik wajah karyawan oleh Super Admin agar dapat mendaftar ulang.
+     */
+    public function resetFace(User $user): RedirectResponse
+    {
+        if (! $user->hasRegisteredFace()) {
+            return back()->with('error', "Akun {$user->name} belum memiliki data biometrik wajah yang terdaftar.");
+        }
+
+        if (! empty($user->face_reference_photo_path) && Storage::disk('public')->exists($user->face_reference_photo_path)) {
+            Storage::disk('public')->delete($user->face_reference_photo_path);
+        }
+
+        $user->update([
+            'face_embedding' => null,
+            'face_reference_photo_path' => null,
+            'face_registered_at' => null,
+            'face_model_version' => null,
+        ]);
+
+        $user->faceVerificationChallenges()->delete();
+
+        return back()->with('success', "Data biometrik wajah {$user->name} berhasil direset. Karyawan dapat mendaftarkan ulang wajahnya melalui aplikasi mobile.");
     }
 }

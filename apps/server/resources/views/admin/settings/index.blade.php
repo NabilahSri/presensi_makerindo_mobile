@@ -2,7 +2,7 @@
 
 @section('title', 'Pengaturan Sistem - ' . ($appBrandName ?? 'Presensi Makerindo'))
 @section('page_title', 'Pengaturan Sistem')
-@section('page_subtitle', 'Kelola identitas merek aplikasi (logo, nama, slogan), titik acuan lokasi GPS kantor, jam kerja, toleransi waktu, dan kalender hari libur.')
+@section('page_subtitle', 'Kelola identitas merek aplikasi (logo, nama, slogan), titik acuan lokasi GPS kantor, jam kerja, kebijakan presensi, serta keamanan biometrik dan anti Fake GPS.')
 
 @section('content')
     <div class="space-y-6">
@@ -21,8 +21,8 @@
                             </svg>
                         </div>
                         <div>
-                            <h2 class="text-sm font-bold text-slate-900">Identitas & Branding Aplikasi</h2>
-                            <p class="text-xs text-slate-500">Sesuaikan logo, nama aplikasi, dan slogan yang tampil pada bilah navigasi, halaman masuk, serta dokumen resmi.</p>
+                            <h2 class="text-sm font-bold text-slate-900">Identitas, Branding &amp; Server API Mobile</h2>
+                            <p class="text-xs text-slate-500">Logo, nama aplikasi, slogan, dan alamat Server API yang diatur di sini otomatis disinkronkan ke aplikasi mobile termasuk Splash Screen.</p>
                         </div>
                     </div>
                     <span class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
@@ -58,7 +58,7 @@
                                 onchange="previewAppLogo(this)"
                                 class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white hover:file:bg-slate-800 file:cursor-pointer cursor-pointer">
                             <p class="text-[11px] text-slate-500 leading-tight">
-                                Format PNG, JPG, WEBP, atau SVG (Maks. 2MB). Rasio persegi 1:1 disarankan.
+                                Disarankan PNG, JPG, atau WEBP (Maks. 2MB, rasio 1:1) agar tampil optimal di Web dan Splash Screen aplikasi mobile.
                             </p>
                             @if (!empty($appLogoPath))
                                 <label class="inline-flex items-center gap-2 pt-1 cursor-pointer">
@@ -90,7 +90,24 @@
                                 placeholder="Contoh: Sistem Presensi GPS & Foto Makerindo"
                                 class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-300 rounded-xl text-slate-900 text-xs font-medium focus:outline-none focus:bg-white focus:border-slate-900 transition-all">
                             <p class="text-[11px] text-slate-500 mt-1.5">
-                                Sub-judul identitas sistem di bawah nama utama aplikasi.
+                                Sub-judul identitas sistem di bawah nama utama aplikasi dan Splash Screen mobile.
+                            </p>
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                                <label for="mobile_api_base_url" class="block text-xs font-semibold text-slate-700">Alamat Server API Mobile</label>
+                                <button type="button" onclick="fillCurrentOriginApiUrl()"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition cursor-pointer">
+                                    Gunakan Alamat Server Ini
+                                </button>
+                            </div>
+                            <input type="url" name="mobile_api_base_url" id="mobile_api_base_url"
+                                value="{{ old('mobile_api_base_url', $mobileApiBaseUrl ?? '') }}" maxlength="255"
+                                placeholder="Contoh: http://192.168.1.10:8000/api atau https://presensi.perusahaan.com/api"
+                                class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-300 rounded-xl text-slate-900 text-xs font-mono font-bold focus:outline-none focus:bg-white focus:border-slate-900 transition-all">
+                            <p class="text-[11px] text-slate-500 mt-1.5">
+                                Jika diisi, aplikasi mobile yang terhubung akan otomatis menyinkronkan alamat Server API ini. Kosongkan untuk mengikuti alamat host saat ini (<span class="font-mono text-slate-700">{{ rtrim(request()->getSchemeAndHttpHost(), '/') }}/api</span>).
                             </p>
                         </div>
                     </div>
@@ -178,8 +195,38 @@
                     </div>
                 </div>
 
-                <div class="mt-3 flex items-center justify-between text-[11px] text-slate-500">
-                    <span id="gps-status-text">Titik koordinat acuan kantor aktif tersimpan.</span>
+                <div class="mt-5 space-y-2.5">
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <div class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                            <span>Pratinjau Peta &amp; Area Radius Kantor</span>
+                            <span id="map-radius-badge"
+                                class="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                                Radius {{ $officeRadiusMeters }} m
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] text-slate-500">Klik peta atau geser pin untuk mengubah titik kantor</span>
+                            <button type="button" onclick="recenterOfficeMap()"
+                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer">
+                                Pusatkan Peta
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+                        <div id="office-geofence-map" class="w-full h-[320px] sm:h-[360px] z-0"></div>
+                        <div id="office-map-fallback"
+                            class="hidden p-6 text-center text-xs text-slate-600 bg-slate-50">
+                            Peta interaktif tidak dapat dimuat saat ini. Periksa koneksi internet Anda atau gunakan tombol <strong>Buka di Peta</strong> di atas.
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between flex-wrap gap-2 text-[11px] text-slate-500">
+                        <span id="gps-status-text">Titik koordinat acuan kantor aktif tersimpan.</span>
+                        <span id="map-coord-readout" class="font-mono font-semibold text-slate-600">
+                            {{ $officeLatitude }}, {{ $officeLongitude }}
+                        </span>
+                    </div>
                 </div>
             </div>
 
@@ -389,6 +436,85 @@
                 </div>
             </div>
 
+            <!-- SECTION 2C: Keamanan Biometrik Wajah, Liveness Detection & Anti Fake GPS -->
+            <div class="bg-white/95 rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs">
+                <div class="flex items-center justify-between pb-4 mb-5 border-b border-slate-100 flex-wrap gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-slate-900 text-sky-400 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">Keamanan Biometrik Wajah &amp; Anti Fake Location</h2>
+                            <p class="text-xs text-slate-500">Pastikan 1 akun hanya 1 wajah asli yang bergerak (anti foto/titip absen) dan blokir aplikasi Fake GPS.</p>
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold {{ ($policy['face_recognition_enabled'] ?? true) ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200' }}">
+                        BIOMETRIK {{ ($policy['face_recognition_enabled'] ?? true) ? 'AKTIF' : 'NONAKTIF' }}
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 mb-5">
+                    <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-white transition cursor-pointer">
+                        <input type="checkbox" name="face_recognition_enabled" value="1"
+                            {{ old('face_recognition_enabled', ($policy['face_recognition_enabled'] ?? true) ? '1' : '') ? 'checked' : '' }}
+                            class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                        <div>
+                            <p class="text-xs font-bold text-slate-900">Wajib Pengenalan Wajah (1 Akun = 1 Wajah)</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Cocokkan vektor biometrik wajah saat presensi masuk dan pulang agar tidak dapat diwakilkan.</p>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-white transition cursor-pointer">
+                        <input type="checkbox" name="face_liveness_required" value="1"
+                            {{ old('face_liveness_required', ($policy['face_liveness_required'] ?? true) ? '1' : '') ? 'checked' : '' }}
+                            class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                        <div>
+                            <p class="text-xs font-bold text-slate-900">Wajib Liveness Detection (Anti Foto)</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Karyawan wajib menyelesaikan tantangan gerak (kedip mata, tengok kepala, atau senyum) secara langsung.</p>
+                        </div>
+                    </label>
+
+                    <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 hover:bg-white transition cursor-pointer">
+                        <input type="checkbox" name="anti_fake_gps_enabled" value="1"
+                            {{ old('anti_fake_gps_enabled', ($policy['anti_fake_gps_enabled'] ?? true) ? '1' : '') ? 'checked' : '' }}
+                            class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                        <div>
+                            <p class="text-xs font-bold text-slate-900">Blokir Fake Location / Mock GPS</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Tolak presensi jika terdeteksi Mock Location, aplikasi Fake GPS, akurasi palsu, atau perpindahan tidak wajar.</p>
+                        </div>
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="face_match_threshold" class="block text-xs font-semibold text-slate-700 mb-1.5">Ambang Kemiripan Wajah (Cosine Similarity)</label>
+                        <div class="relative w-full">
+                            <input type="number" step="0.01" name="face_match_threshold" id="face_match_threshold"
+                                value="{{ old('face_match_threshold', number_format((float) ($policy['face_match_threshold'] ?? 0.75), 2, '.', '')) }}"
+                                min="0.50" max="0.95" required
+                                class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-300 rounded-xl text-slate-900 text-xs font-mono font-bold focus:outline-none focus:bg-white focus:border-slate-900 transition-all">
+                            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-xs font-semibold text-slate-400 pointer-events-none">0.50 - 0.95 (Disarankan 0.75)</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 mt-1">Semakin tinggi nilai ambang, semakin ketat pencocokan wajah pemilik akun.</p>
+                    </div>
+
+                    <div>
+                        <label for="max_gps_accuracy_meters" class="block text-xs font-semibold text-slate-700 mb-1.5">Batas Maksimal Akurasi GPS</label>
+                        <div class="relative w-full">
+                            <input type="number" name="max_gps_accuracy_meters" id="max_gps_accuracy_meters"
+                                value="{{ old('max_gps_accuracy_meters', $policy['max_gps_accuracy_meters'] ?? 150) }}"
+                                min="20" max="1000" required
+                                class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-300 rounded-xl text-slate-900 text-xs font-mono font-bold focus:outline-none focus:bg-white focus:border-slate-900 transition-all">
+                            <span class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-xs font-semibold text-slate-400 pointer-events-none">Meter (Disarankan 150)</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 mt-1">Sinyal GPS dengan radius ketidakpastian melebihi batas ini akan ditolak untuk menjaga keakuratan lokasi.</p>
+                    </div>
+                </div>
+            </div>
+
             <!-- Submit Button Bar -->
             <div class="flex items-center justify-end pt-3">
                 <button type="submit"
@@ -397,124 +523,18 @@
                 </button>
             </div>
         </form>
-
-        <!-- SECTION 3: Kalender Hari Libur Nasional & Cuti Bersama -->
-        <div class="bg-white/95 rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs space-y-5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
-                <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 border border-rose-100 flex items-center justify-center shrink-0">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h2 class="text-sm font-bold text-slate-900">Kalender Hari Libur Nasional & Cuti Bersama ({{ $holidayYear ?? now()->year }})</h2>
-                        <p class="text-xs text-slate-500">Digunakan untuk menghitung <strong>Hari Kerja Efektif Otomatis</strong> (Senin s/d Jumat dikurangi hari libur) pada rekapitulasi presensi.</p>
-                    </div>
-                </div>
-                <form action="{{ route('admin.settings.index') }}" method="GET" class="flex items-center gap-2">
-                    <select name="holiday_year" onchange="this.form.submit()"
-                        class="px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-800">
-                        @for ($y = now()->year - 1; $y <= now()->year + 2; $y++)
-                            <option value="{{ $y }}" {{ ($holidayYear ?? now()->year) == $y ? 'selected' : '' }}>Tahun {{ $y }}</option>
-                        @endfor
-                    </select>
-                </form>
-            </div>
-
-            <!-- Form Tambah Hari Libur -->
-            <form action="{{ route('admin.settings.holidays.store') }}" method="POST"
-                class="grid grid-cols-1 md:grid-cols-12 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200 items-end">
-                @csrf
-                <div class="md:col-span-3">
-                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">Tanggal Libur</label>
-                    <input type="date" name="date" required value="{{ now()->toDateString() }}"
-                        class="w-full h-[40px] px-3 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900">
-                </div>
-                <div class="md:col-span-4">
-                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">Keterangan / Nama Hari Libur</label>
-                    <input type="text" name="name" required placeholder="Contoh: Libur Nasional / Cuti Bersama..."
-                        class="w-full h-[40px] px-3.5 bg-white border border-slate-300 rounded-xl text-xs font-medium text-slate-900">
-                </div>
-                <div class="md:col-span-3">
-                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1.5">Kategori Libur</label>
-                    <select name="type" required
-                        class="w-full h-[40px] px-3 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900">
-                        <option value="NASIONAL">Libur Nasional</option>
-                        <option value="CUTI_BERSAMA">Cuti Bersama</option>
-                        <option value="INTERNAL">Libur Internal Perusahaan</option>
-                    </select>
-                </div>
-                <div class="md:col-span-2">
-                    <button type="submit"
-                        class="w-full h-[40px] px-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition cursor-pointer">
-                        + Tambah Libur
-                    </button>
-                </div>
-            </form>
-
-            <!-- Tabel Daftar Hari Libur -->
-            @if (isset($holidays))
-                <div class="overflow-x-auto rounded-2xl border border-slate-200">
-                    <table class="w-full text-left text-xs text-slate-700">
-                        <thead class="bg-slate-50 text-[11px] uppercase tracking-wider font-bold text-slate-600 border-b border-slate-200">
-                            <tr>
-                                <th class="px-4 py-3">Tanggal</th>
-                                <th class="px-4 py-3">Hari</th>
-                                <th class="px-4 py-3">Keterangan Hari Libur</th>
-                                <th class="px-4 py-3">Kategori</th>
-                                <th class="px-4 py-3 text-right">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            @forelse ($holidays as $holiday)
-                                <tr class="hover:bg-slate-50/80">
-                                    <td class="px-4 py-3 font-mono font-bold text-slate-900">{{ $holiday->date->format('d/m/Y') }}</td>
-                                    <td class="px-4 py-3 font-medium text-slate-600">
-                                        {{ $holiday->date->translatedFormat('l') }}
-                                        @if ($holiday->date->isWeekend())
-                                            <span class="ml-1 text-[10px] font-mono text-slate-400">(Akhir Pekan)</span>
-                                        @endif
-                                    </td>
-                                    <td class="px-4 py-3 font-semibold text-slate-900">{{ $holiday->name }}</td>
-                                    <td class="px-4 py-3">
-                                        @if ($holiday->type === 'NASIONAL')
-                                            <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-rose-50 text-rose-700 border border-rose-200">LIBUR NASIONAL</span>
-                                        @elseif ($holiday->type === 'CUTI_BERSAMA')
-                                            <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200">CUTI BERSAMA</span>
-                                        @else
-                                            <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-sky-50 text-sky-800 border border-sky-200">INTERNAL PERUSAHAAN</span>
-                                        @endif
-                                    </td>
-                                    <td class="px-4 py-3 text-right">
-                                        <form action="{{ route('admin.settings.holidays.destroy', $holiday->id) }}" method="POST"
-                                            class="inline-block"
-                                            onsubmit='return chronoConfirmForm(event, this, { title: "Hapus Hari Libur", message: @json("Hapus \"" . $holiday->name . "\" dari kalender hari libur?"), confirmText: "Ya, Hapus" })'>
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit"
-                                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer">
-                                                Hapus
-                                            </button>
-                                        </form>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="5" class="px-4 py-8 text-center text-slate-500">Belum ada data hari libur pada tahun ini.</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-                @include('partials.pagination', ['paginator' => $holidays])
-            @endif
-        </div>
     </div>
 
-    <!-- JavaScript Deteksi GPS Geolocation & Pratinjau Logo -->
+    <!-- Leaflet Map untuk Pratinjau Titik & Radius Geofence Kantor -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <!-- JavaScript Deteksi GPS Geolocation, Peta Radius Kantor & Pratinjau Logo -->
     <script>
+        let officeMap = null;
+        let officeMarker = null;
+        let officeCircle = null;
+
         function previewAppLogo(input) {
             if (input.files && input.files[0]) {
                 const reader = new FileReader();
@@ -533,11 +553,67 @@
             }
         }
 
+        function fillCurrentOriginApiUrl() {
+            const apiInput = document.getElementById('mobile_api_base_url');
+            if (apiInput) {
+                apiInput.value = `${window.location.origin}/api`;
+            }
+        }
+
+        function updateOfficeMapPosition(lat, lon, radiusMeters, fitView = false) {
+            const latNum = parseFloat(lat);
+            const lonNum = parseFloat(lon);
+            const radNum = Math.max(10, parseInt(radiusMeters, 10) || 100);
+            if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) {
+                return;
+            }
+
+            const mapLink = document.getElementById('view-map-link');
+            if (mapLink) {
+                mapLink.href = `https://www.google.com/maps?q=${latNum.toFixed(8)},${lonNum.toFixed(8)}`;
+            }
+            const radiusBadge = document.getElementById('map-radius-badge');
+            if (radiusBadge) {
+                radiusBadge.textContent = `Radius ${radNum} m`;
+            }
+            const coordReadout = document.getElementById('map-coord-readout');
+            if (coordReadout) {
+                coordReadout.textContent = `${latNum.toFixed(6)}, ${lonNum.toFixed(6)}`;
+            }
+
+            if (officeMap && officeMarker && officeCircle) {
+                const latLng = [latNum, lonNum];
+                officeMarker.setLatLng(latLng);
+                officeCircle.setLatLng(latLng);
+                officeCircle.setRadius(radNum);
+                const officeName = document.getElementById('office_name')?.value || 'Lokasi Kantor';
+                officeMarker.bindPopup(
+                    `<div style="font-size:12px;"><strong>${officeName.replace(/</g, '&lt;')}</strong><br/>Radius: ${radNum} meter</div>`
+                );
+
+                if (fitView) {
+                    const bounds = officeCircle.getBounds();
+                    if (bounds && bounds.isValid()) {
+                        officeMap.fitBounds(bounds, { padding: [36, 36], maxZoom: 18 });
+                    } else {
+                        officeMap.setView(latLng, 17);
+                    }
+                }
+            }
+        }
+
+        function recenterOfficeMap() {
+            const lat = document.getElementById('office_latitude')?.value;
+            const lon = document.getElementById('office_longitude')?.value;
+            const rad = document.getElementById('office_radius_meters')?.value;
+            updateOfficeMapPosition(lat, lon, rad, true);
+        }
+
         function detectCurrentLocation() {
             const statusText = document.getElementById('gps-status-text');
             const latInput = document.getElementById('office_latitude');
             const lonInput = document.getElementById('office_longitude');
-            const mapLink = document.getElementById('view-map-link');
+            const radiusInput = document.getElementById('office_radius_meters');
 
             if (!navigator.geolocation) {
                 chronoAlert('Browser Anda tidak mendukung deteksi lokasi otomatis.', 'Deteksi Lokasi');
@@ -553,11 +629,9 @@
 
                     if (latInput) latInput.value = lat;
                     if (lonInput) lonInput.value = lon;
-                    if (mapLink) {
-                        mapLink.href = `https://www.google.com/maps?q=${lat},${lon}`;
-                    }
+                    updateOfficeMapPosition(lat, lon, radiusInput ? radiusInput.value : 100, true);
                     if (statusText) {
-                        statusText.textContent = `✅ Koordinat terdeteksi (Akurasi: ±${Math.round(position.coords.accuracy)}m)`;
+                        statusText.textContent = `Koordinat terdeteksi (Akurasi: ±${Math.round(position.coords.accuracy)} m). Klik Simpan Perubahan Pengaturan untuk menerapkan.`;
                     }
                 },
                 function(error) {
@@ -571,20 +645,74 @@
         document.addEventListener('DOMContentLoaded', function() {
             const latInput = document.getElementById('office_latitude');
             const lonInput = document.getElementById('office_longitude');
-            const mapLink = document.getElementById('view-map-link');
+            const radiusInput = document.getElementById('office_radius_meters');
+            const statusText = document.getElementById('gps-status-text');
+            const mapEl = document.getElementById('office-geofence-map');
+            const fallbackEl = document.getElementById('office-map-fallback');
 
-            function syncMapLink() {
-                if (latInput && lonInput && mapLink) {
-                    const lat = latInput.value;
-                    const lon = lonInput.value;
-                    if (lat && lon) {
-                        mapLink.href = `https://www.google.com/maps?q=${lat},${lon}`;
+            const initLat = parseFloat(latInput?.value || '-6.2088');
+            const initLon = parseFloat(lonInput?.value || '106.8456');
+            const initRadius = Math.max(10, parseInt(radiusInput?.value || '100', 10) || 100);
+
+            if (typeof L !== 'undefined' && mapEl) {
+                officeMap = L.map(mapEl, {
+                    zoomControl: true,
+                    scrollWheelZoom: true,
+                }).setView([initLat, initLon], 17);
+
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap contributors',
+                }).addTo(officeMap);
+
+                officeMarker = L.marker([initLat, initLon], { draggable: true }).addTo(officeMap);
+                officeCircle = L.circle([initLat, initLon], {
+                    radius: initRadius,
+                    color: '#0284C7',
+                    weight: 2,
+                    fillColor: '#38BDF8',
+                    fillOpacity: 0.22,
+                }).addTo(officeMap);
+
+                updateOfficeMapPosition(initLat, initLon, initRadius, true);
+
+                function applyPickedLatLng(latLng, sourceLabel) {
+                    const latStr = latLng.lat.toFixed(8);
+                    const lonStr = latLng.lng.toFixed(8);
+                    if (latInput) latInput.value = latStr;
+                    if (lonInput) lonInput.value = lonStr;
+                    updateOfficeMapPosition(latStr, lonStr, radiusInput ? radiusInput.value : 100, false);
+                    if (statusText) {
+                        statusText.textContent = `Titik lokasi diperbarui dari ${sourceLabel}. Klik Simpan Perubahan Pengaturan untuk menerapkan.`;
                     }
                 }
+
+                officeMarker.on('dragend', function(ev) {
+                    applyPickedLatLng(ev.target.getLatLng(), 'geser pin peta');
+                });
+
+                officeMap.on('click', function(ev) {
+                    applyPickedLatLng(ev.latlng, 'klik peta');
+                });
+            } else if (fallbackEl && mapEl) {
+                mapEl.classList.add('hidden');
+                fallbackEl.classList.remove('hidden');
             }
 
-            if (latInput) latInput.addEventListener('input', syncMapLink);
-            if (lonInput) lonInput.addEventListener('input', syncMapLink);
+            function syncFromInputs() {
+                updateOfficeMapPosition(
+                    latInput?.value,
+                    lonInput?.value,
+                    radiusInput?.value,
+                    true
+                );
+            }
+
+            if (latInput) latInput.addEventListener('change', syncFromInputs);
+            if (lonInput) lonInput.addEventListener('change', syncFromInputs);
+            if (radiusInput) radiusInput.addEventListener('input', function() {
+                updateOfficeMapPosition(latInput?.value, lonInput?.value, radiusInput.value, true);
+            });
         });
     </script>
 @endsection

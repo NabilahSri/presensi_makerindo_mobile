@@ -11,6 +11,8 @@ use App\Models\SanctionRule;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AttendanceService;
+use App\Services\FaceRecognitionService;
+use App\Services\LocationSecurityService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -18,10 +20,15 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class MobileApiController extends Controller
 {
-    public function __construct(protected AttendanceService $attendanceService) {}
+    public function __construct(
+        protected AttendanceService $attendanceService,
+        protected FaceRecognitionService $faceRecognitionService,
+        protected LocationSecurityService $locationSecurityService,
+    ) {}
 
     /**
      * Format data user standar untuk konsumsi aplikasi mobile Flutter
@@ -38,12 +45,24 @@ class MobileApiController extends Controller
                 : $user->profile_photo_url;
         }
 
+        $faceRefPath = $user->face_reference_photo_path;
+        $faceRefUrl = null;
+        if (! empty($faceRefPath)) {
+            $faceRefUrl = $request
+                ? rtrim($request->getSchemeAndHttpHost(), '/').'/storage/'.ltrim($faceRefPath, '/')
+                : $user->face_reference_photo_url;
+        }
+
         return [
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
             'profile_photo_path' => $photoPath,
             'profile_photo_url' => $photoUrl,
+            'has_registered_face' => $user->hasRegisteredFace(),
+            'face_registered_at' => $user->face_registered_at?->toIso8601String(),
+            'face_reference_photo_url' => $faceRefUrl,
+            'face_model_version' => $user->face_model_version,
             'employment_type' => $user->employment_type,
             'can_approve_leaves' => (bool) $user->can_approve_leaves,
             'is_attendance_required' => $user->isAttendanceRequired(),
@@ -73,14 +92,18 @@ class MobileApiController extends Controller
         $verNumber = is_array($version) ? ($version['number'] ?? '1.0.0') : (string) $version;
         $verBuild = is_array($version) ? (int) ($version['build'] ?? 1) : 1;
 
+        $baseHost = rtrim($request->getSchemeAndHttpHost(), '/');
+        $configuredApiUrl = $brand['api_base_url'] ?? null;
+
         return [
             'app_name' => $brand['name'],
             'app_slogan' => $brand['slogan'],
             'app_logo_path' => $logoPath,
             'app_logo_url' => $logoPath
-                ? rtrim($request->getSchemeAndHttpHost(), '/').'/'.ltrim($logoPath, '/')
+                ? $baseHost.'/'.ltrim($logoPath, '/')
                 : null,
             'office_name' => $brand['office_name'],
+            'api_base_url' => $configuredApiUrl ?: ($baseHost.'/api'),
             'app_version' => $verNumber,
             'app_build' => $verBuild,
         ];
@@ -232,6 +255,140 @@ class MobileApiController extends Controller
     }
 
     // =========================================================================
+    // 1B. BIOMETRIK WAJAH & LIVENESS DETECTION (1 AKUN = 1 WAJAH)
+    // =========================================================================
+
+    public function faceStatus(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $policy = $this->attendanceService->getAttendancePolicySettings();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'has_registered_face' => $user->hasRegisteredFace(),
+                'face_registered_at' => $user->face_registered_at?->toIso8601String(),
+                'face_model_version' => $user->face_model_version,
+                'face_recognition_enabled' => $policy['face_recognition_enabled'],
+                'face_liveness_required' => $policy['face_liveness_required'],
+                'face_match_threshold' => $policy['face_match_threshold'],
+                'anti_fake_gps_enabled' => $policy['anti_fake_gps_enabled'],
+                'max_gps_accuracy_meters' => $policy['max_gps_accuracy_meters'],
+            ],
+        ]);
+    }
+
+    public function faceChallenge(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'purpose' => 'required|in:ENROLL,CHECK_IN,CHECK_OUT',
+        ]);
+
+        $user = $request->user();
+        $purpose = strtoupper($validated['purpose']);
+        $policy = $this->attendanceService->getAttendancePolicySettings();
+
+        if ($purpose === 'ENROLL' && $user->hasRegisteredFace()) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'FACE_ALREADY_REGISTERED',
+                'message' => 'Wajah Anda sudah terdaftar dan terkunci pada akun ini. Hubungi Super Admin jika perlu melakukan reset data wajah.',
+            ], 422);
+        }
+
+        if ($purpose !== 'ENROLL' && $policy['face_recognition_enabled'] && ! $user->hasRegisteredFace()) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'FACE_NOT_REGISTERED',
+                'message' => 'Wajah Anda belum terdaftar di sistem. Silakan daftarkan wajah Anda terlebih dahulu sebelum presensi.',
+            ], 422);
+        }
+
+        $challenge = $this->faceRecognitionService->issueChallenge($user, $purpose);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'token' => $challenge->token,
+                'purpose' => $challenge->purpose,
+                'challenges' => $challenge->challenges,
+                'expires_at' => $challenge->expires_at->toIso8601String(),
+                'ttl_seconds' => FaceRecognitionService::CHALLENGE_TTL_SECONDS,
+            ],
+        ]);
+    }
+
+    public function faceEnroll(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if ($user->hasRegisteredFace()) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'FACE_ALREADY_REGISTERED',
+                'message' => 'Wajah akun ini sudah terdaftar dan terkunci (1 akun hanya 1 wajah). Hubungi Super Admin untuk reset data wajah.',
+            ], 422);
+        }
+
+        $request->validate([
+            'face_image' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
+            'face_embedding' => 'required',
+            'liveness_verified' => 'required',
+            'liveness_challenge_token' => 'required|string|max:100',
+            'liveness_completed_challenges' => 'required',
+            'liveness_metadata' => 'nullable',
+        ], [
+            'face_embedding.required' => 'Data vektor biometrik wajah wajib dikirimkan.',
+            'liveness_challenge_token.required' => 'Token verifikasi wajah bergerak (liveness) wajib disertakan.',
+        ]);
+
+        $livenessVerified = filter_var($request->input('liveness_verified'), FILTER_VALIDATE_BOOLEAN);
+
+        try {
+            // 1. Validasi embedding & pastikan wajah belum dimiliki akun karyawan lain
+            $embedding = $this->faceRecognitionService->parseAndNormalizeEmbedding($request->input('face_embedding'));
+            $this->faceRecognitionService->ensureFaceNotOwnedByAnotherUser($user, $embedding);
+
+            // 2. Wajib lulus liveness detection agar pendaftaran tidak bisa memakai foto/gambar
+            $livenessLog = $this->faceRecognitionService->validateAndConsumeChallenge(
+                user: $user,
+                challengeToken: (string) $request->input('liveness_challenge_token'),
+                completedChallengesRaw: $request->input('liveness_completed_challenges'),
+                livenessVerified: $livenessVerified,
+                expectedPurpose: 'ENROLL',
+                livenessMetadataRaw: $request->input('liveness_metadata'),
+            );
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'FACE_ENROLLMENT_FAILED',
+                'message' => collect($e->errors())->flatten()->first() ?? 'Pendaftaran wajah gagal divalidasi.',
+                'errors' => $e->errors(),
+            ], 422);
+        }
+
+        if (! empty($user->face_reference_photo_path) && Storage::disk('public')->exists($user->face_reference_photo_path)) {
+            Storage::disk('public')->delete($user->face_reference_photo_path);
+        }
+
+        // Hanya simpan vektor biometrik (tanpa menyimpan file gambar wajah ke storage lokal)
+        $user->update([
+            'face_embedding' => json_encode($embedding),
+            'face_reference_photo_path' => null,
+            'face_registered_at' => now(),
+            'face_model_version' => FaceRecognitionService::MODEL_VERSION,
+        ]);
+        $user->refresh();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Wajah Anda berhasil didaftarkan dan dikunci untuk akun ini. Mulai sekarang presensi hanya dapat dilakukan menggunakan wajah asli Anda.',
+            'liveness' => $livenessLog,
+            'data' => $this->formatUserPayload($user, $request),
+        ], 201);
+    }
+
+    // =========================================================================
     // 2. PRESENSI & RIWAYAT KEHADIRAN (ATTENDANCES)
     // =========================================================================
 
@@ -360,6 +517,15 @@ class MobileApiController extends Controller
             'office' => $officeSettings,
             'work_schedule' => $workSchedule,
             'attendance_policy' => $policySettings,
+            'face_verification' => [
+                'has_registered_face' => $user->hasRegisteredFace(),
+                'face_registered_at' => $user->face_registered_at?->toIso8601String(),
+                'face_recognition_enabled' => $policySettings['face_recognition_enabled'],
+                'face_liveness_required' => $policySettings['face_liveness_required'],
+                'face_match_threshold' => $policySettings['face_match_threshold'],
+                'anti_fake_gps_enabled' => $policySettings['anti_fake_gps_enabled'],
+                'max_gps_accuracy_meters' => $policySettings['max_gps_accuracy_meters'],
+            ],
         ]);
     }
 
@@ -384,12 +550,18 @@ class MobileApiController extends Controller
             'overtime_hours' => $metrics['overtime_hours'],
             'latitude' => $attendance->latitude ? (float) $attendance->latitude : null,
             'longitude' => $attendance->longitude ? (float) $attendance->longitude : null,
+            'gps_accuracy' => $attendance->gps_accuracy !== null ? (float) $attendance->gps_accuracy : null,
             'face_image_path' => $attendance->face_image_path,
             'face_image_url' => $attendance->face_image_url,
+            'face_match_score' => $attendance->face_match_score !== null ? (float) $attendance->face_match_score : null,
+            'liveness_verified' => (bool) $attendance->liveness_verified,
             'checkout_latitude' => $attendance->checkout_latitude ? (float) $attendance->checkout_latitude : null,
             'checkout_longitude' => $attendance->checkout_longitude ? (float) $attendance->checkout_longitude : null,
+            'checkout_gps_accuracy' => $attendance->checkout_gps_accuracy !== null ? (float) $attendance->checkout_gps_accuracy : null,
             'checkout_face_image_path' => $attendance->checkout_face_image_path,
             'checkout_face_image_url' => $attendance->checkout_face_image_url,
+            'checkout_face_match_score' => $attendance->checkout_face_match_score !== null ? (float) $attendance->checkout_face_match_score : null,
+            'checkout_liveness_verified' => (bool) $attendance->checkout_liveness_verified,
         ];
     }
 
@@ -397,7 +569,7 @@ class MobileApiController extends Controller
     {
         $policy = $this->attendanceService->getAttendancePolicySettings();
         $requestedTypeForValidation = strtoupper((string) $request->input('presence_type', ''));
-        $requiresPhotoForValidation = match ($requestedTypeForValidation) {
+        $requiresPhotoForValidation = ! $policy['face_recognition_enabled'] && match ($requestedTypeForValidation) {
             'WFA', 'WFH' => $policy['wfh_require_photo'],
             'ON_SITE', 'TUGAS_LUAR' => $policy['wfo_require_photo'],
             default => $policy['wfh_require_photo'] || $policy['wfo_require_photo'],
@@ -408,6 +580,14 @@ class MobileApiController extends Controller
             'longitude' => 'required|numeric|between:-180,180',
             'presence_type' => 'nullable|in:WFA,WFH,ON_SITE,TUGAS_LUAR,AUTO',
             'face_image' => ($requiresPhotoForValidation ? 'required' : 'nullable').'|file|mimes:jpg,jpeg,png,webp|max:5120',
+            'face_embedding' => 'nullable',
+            'liveness_verified' => 'nullable',
+            'liveness_challenge_token' => 'nullable|string|max:100',
+            'liveness_completed_challenges' => 'nullable',
+            'liveness_metadata' => 'nullable',
+            'is_mock_location' => 'nullable',
+            'gps_accuracy' => 'nullable|numeric|min:0|max:100000',
+            'location_security_signals' => 'nullable',
             'notes' => 'nullable|string|max:255',
         ]);
 
@@ -515,9 +695,9 @@ class MobileApiController extends Controller
             $effectivePresenceType = 'INTERN_MOBILE';
         }
 
-        $requiresPhoto = in_array($effectivePresenceType, ['WFA'], true)
+        $requiresPhoto = ! $policy['face_recognition_enabled'] && (in_array($effectivePresenceType, ['WFA'], true)
             ? $policy['wfh_require_photo']
-            : $policy['wfo_require_photo'];
+            : $policy['wfo_require_photo']);
 
         if ($requiresPhoto && ! $request->hasFile('face_image')) {
             return response()->json([
@@ -525,6 +705,77 @@ class MobileApiController extends Controller
                 'message' => 'Foto selfie wajah wajib diambil sesuai kebijakan presensi yang berlaku.',
                 'errors' => ['face_image' => ['Foto selfie wajah wajib diunggah.']],
             ], 422);
+        }
+
+        // Validasi Anti Fake Location / Mock GPS
+        $locationSecurity = ['verified' => true, 'gps_accuracy' => null, 'signals' => []];
+        $isMockLocation = filter_var($request->input('is_mock_location', false), FILTER_VALIDATE_BOOLEAN);
+        $gpsAccuracy = $request->filled('gps_accuracy') ? (float) $request->input('gps_accuracy') : null;
+
+        if ($policy['anti_fake_gps_enabled']) {
+            try {
+                $locationSecurity = $this->locationSecurityService->validateLocationIntegrity(
+                    user: $user,
+                    latitude: (float) $validated['latitude'],
+                    longitude: (float) $validated['longitude'],
+                    isMockLocation: $isMockLocation,
+                    gpsAccuracy: $gpsAccuracy,
+                    signalsRaw: $request->input('location_security_signals'),
+                );
+            } catch (ValidationException $e) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'FAKE_LOCATION_DETECTED',
+                    'message' => collect($e->errors())->flatten()->first() ?? 'Lokasi palsu terdeteksi.',
+                    'errors' => $e->errors(),
+                ], 422);
+            }
+        }
+
+        // Validasi Pengenalan Wajah (1 Akun = 1 Wajah) & Liveness Detection (Wajah Asli Bergerak)
+        $faceMatchScore = null;
+        $livenessVerified = false;
+        $livenessLog = null;
+
+        if ($policy['face_recognition_enabled']) {
+            if (! $user->hasRegisteredFace()) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'FACE_NOT_REGISTERED',
+                    'message' => 'Wajah Anda belum terdaftar di sistem. Silakan lakukan pendaftaran wajah (1 akun = 1 wajah) terlebih dahulu sebelum melakukan presensi.',
+                ], 422);
+            }
+
+            try {
+                $candidateEmbedding = $this->faceRecognitionService->parseAndNormalizeEmbedding($request->input('face_embedding'));
+                $verification = $this->faceRecognitionService->verifyFaceMatchesUser($user, $candidateEmbedding);
+                $faceMatchScore = $verification['score'];
+
+                if ($policy['face_liveness_required']) {
+                    $clientLivenessFlag = filter_var($request->input('liveness_verified', false), FILTER_VALIDATE_BOOLEAN);
+                    $livenessLog = $this->faceRecognitionService->validateAndConsumeChallenge(
+                        user: $user,
+                        challengeToken: $request->input('liveness_challenge_token'),
+                        completedChallengesRaw: $request->input('liveness_completed_challenges'),
+                        livenessVerified: $clientLivenessFlag,
+                        expectedPurpose: 'CHECK_IN',
+                        livenessMetadataRaw: $request->input('liveness_metadata'),
+                    );
+                    $livenessVerified = true;
+                }
+            } catch (ValidationException $e) {
+                $errors = $e->errors();
+                $errorCode = isset($errors['liveness_verified']) || isset($errors['liveness_challenge_token']) || isset($errors['liveness_completed_challenges'])
+                    ? 'LIVENESS_VERIFICATION_FAILED'
+                    : 'FACE_MISMATCH';
+
+                return response()->json([
+                    'success' => false,
+                    'error_code' => $errorCode,
+                    'message' => collect($errors)->flatten()->first() ?? 'Verifikasi biometrik wajah gagal.',
+                    'errors' => $errors,
+                ], 422);
+            }
         }
 
         $result = $this->attendanceService->recordLocationAttendance(
@@ -535,23 +786,36 @@ class MobileApiController extends Controller
             notes: $validated['notes'] ?? null
         );
 
-        $faceImagePath = null;
-        if ($request->hasFile('face_image')) {
-            $faceImagePath = $request->file('face_image')->store('faces/'.now()->format('Y-m'), 'public');
-        }
-
+        // Tidak menyimpan file gambar wajah ke storage lokal; hanya mencatat hasil verifikasi biometrik & lokasi
         /** @var Attendance $attendance */
         $attendance = $result['attendance'];
-        if ($faceImagePath) {
-            $attendance->update(['face_image_path' => $faceImagePath]);
-            $attendance->refresh();
+        $biometricUpdate = [
+            'face_image_path' => null,
+            'gps_accuracy' => $locationSecurity['gps_accuracy'],
+            'location_security_flags' => [
+                'check_in' => [
+                    'verified' => $locationSecurity['verified'],
+                    'signals' => $locationSecurity['signals'],
+                ],
+            ],
+        ];
+        if ($faceMatchScore !== null) {
+            $biometricUpdate['face_match_score'] = $faceMatchScore;
         }
+        if ($livenessVerified) {
+            $biometricUpdate['liveness_verified'] = true;
+            $biometricUpdate['liveness_metadata'] = ['check_in' => $livenessLog];
+        }
+        $attendance->update($biometricUpdate);
+        $attendance->refresh();
 
         return response()->json([
             'success' => true,
             'message' => $result['message'],
             'distance_meters' => $result['distance'],
             'is_within_radius' => $result['is_within_radius'],
+            'face_match_score' => $faceMatchScore,
+            'liveness_verified' => $livenessVerified,
             'attendance' => $this->formatAttendancePayload($attendance),
         ], 201);
     }
@@ -592,16 +856,96 @@ class MobileApiController extends Controller
 
         $policy = $this->attendanceService->getAttendancePolicySettings();
         $isWfhCheckout = in_array($attendance->status, ['WFA'], true);
-        $requiresPhoto = $isWfhCheckout ? $policy['wfh_require_photo'] : $policy['wfo_require_photo'];
+        $requiresPhoto = ! $policy['face_recognition_enabled'] && ($isWfhCheckout ? $policy['wfh_require_photo'] : $policy['wfo_require_photo']);
 
         $validated = $request->validate([
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
             'face_image' => ($requiresPhoto ? 'required' : 'nullable').'|file|mimes:jpg,jpeg,png,webp|max:5120',
+            'face_embedding' => 'nullable',
+            'liveness_verified' => 'nullable',
+            'liveness_challenge_token' => 'nullable|string|max:100',
+            'liveness_completed_challenges' => 'nullable',
+            'liveness_metadata' => 'nullable',
+            'is_mock_location' => 'nullable',
+            'gps_accuracy' => 'nullable|numeric|min:0|max:100000',
+            'location_security_signals' => 'nullable',
         ]);
 
         $latitude = (float) $validated['latitude'];
         $longitude = (float) $validated['longitude'];
+
+        // Validasi Anti Fake Location / Mock GPS (termasuk deteksi teleportasi vs lokasi check-in)
+        $locationSecurity = ['verified' => true, 'gps_accuracy' => null, 'signals' => []];
+        $isMockLocation = filter_var($request->input('is_mock_location', false), FILTER_VALIDATE_BOOLEAN);
+        $gpsAccuracy = $request->filled('gps_accuracy') ? (float) $request->input('gps_accuracy') : null;
+
+        if ($policy['anti_fake_gps_enabled']) {
+            try {
+                $locationSecurity = $this->locationSecurityService->validateLocationIntegrity(
+                    user: $user,
+                    latitude: $latitude,
+                    longitude: $longitude,
+                    isMockLocation: $isMockLocation,
+                    gpsAccuracy: $gpsAccuracy,
+                    signalsRaw: $request->input('location_security_signals'),
+                    referenceAttendance: $attendance,
+                );
+            } catch (ValidationException $e) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'FAKE_LOCATION_DETECTED',
+                    'message' => collect($e->errors())->flatten()->first() ?? 'Lokasi palsu terdeteksi.',
+                    'errors' => $e->errors(),
+                ], 422);
+            }
+        }
+
+        // Validasi Pengenalan Wajah & Liveness Detection saat Checkout
+        $checkoutFaceMatchScore = null;
+        $checkoutLivenessVerified = false;
+        $checkoutLivenessLog = null;
+
+        if ($policy['face_recognition_enabled']) {
+            if (! $user->hasRegisteredFace()) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'FACE_NOT_REGISTERED',
+                    'message' => 'Wajah Anda belum terdaftar di sistem. Silakan lakukan pendaftaran wajah terlebih dahulu.',
+                ], 422);
+            }
+
+            try {
+                $candidateEmbedding = $this->faceRecognitionService->parseAndNormalizeEmbedding($request->input('face_embedding'));
+                $verification = $this->faceRecognitionService->verifyFaceMatchesUser($user, $candidateEmbedding);
+                $checkoutFaceMatchScore = $verification['score'];
+
+                if ($policy['face_liveness_required']) {
+                    $clientLivenessFlag = filter_var($request->input('liveness_verified', false), FILTER_VALIDATE_BOOLEAN);
+                    $checkoutLivenessLog = $this->faceRecognitionService->validateAndConsumeChallenge(
+                        user: $user,
+                        challengeToken: $request->input('liveness_challenge_token'),
+                        completedChallengesRaw: $request->input('liveness_completed_challenges'),
+                        livenessVerified: $clientLivenessFlag,
+                        expectedPurpose: 'CHECK_OUT',
+                        livenessMetadataRaw: $request->input('liveness_metadata'),
+                    );
+                    $checkoutLivenessVerified = true;
+                }
+            } catch (ValidationException $e) {
+                $errors = $e->errors();
+                $errorCode = isset($errors['liveness_verified']) || isset($errors['liveness_challenge_token']) || isset($errors['liveness_completed_challenges'])
+                    ? 'LIVENESS_VERIFICATION_FAILED'
+                    : 'FACE_MISMATCH';
+
+                return response()->json([
+                    'success' => false,
+                    'error_code' => $errorCode,
+                    'message' => collect($errors)->flatten()->first() ?? 'Verifikasi biometrik wajah gagal.',
+                    'errors' => $errors,
+                ], 422);
+            }
+        }
         $office = $this->attendanceService->getOfficeSettings();
         $distance = $this->attendanceService->calculateDistance(
             $latitude,
@@ -632,10 +976,7 @@ class MobileApiController extends Controller
             ], 422);
         }
 
-        $checkoutFacePath = $request->hasFile('face_image')
-            ? $request->file('face_image')->store('faces-checkout/'.now()->format('Y-m'), 'public')
-            : null;
-
+        // Tidak menyimpan file gambar wajah pulang ke storage lokal; hanya menyimpan hasil skor biometrik & liveness
         $now = now();
         $metrics = $this->attendanceService->calculateWorkHoursMetrics(
             $attendance->time_in,
@@ -643,6 +984,17 @@ class MobileApiController extends Controller
             $attendanceDate,
             $now
         );
+
+        $existingLivenessMeta = is_array($attendance->liveness_metadata) ? $attendance->liveness_metadata : [];
+        if ($checkoutLivenessLog !== null) {
+            $existingLivenessMeta['check_out'] = $checkoutLivenessLog;
+        }
+
+        $existingLocationFlags = is_array($attendance->location_security_flags) ? $attendance->location_security_flags : [];
+        $existingLocationFlags['check_out'] = [
+            'verified' => $locationSecurity['verified'],
+            'signals' => $locationSecurity['signals'],
+        ];
 
         $updatePayload = [
             'time_out' => $now->format('H:i:s'),
@@ -652,10 +1004,13 @@ class MobileApiController extends Controller
             'overtime_hours' => $metrics['overtime_hours'],
             'checkout_latitude' => $latitude,
             'checkout_longitude' => $longitude,
+            'checkout_gps_accuracy' => $locationSecurity['gps_accuracy'],
+            'checkout_face_image_path' => null,
+            'checkout_face_match_score' => $checkoutFaceMatchScore,
+            'checkout_liveness_verified' => $checkoutLivenessVerified,
+            'liveness_metadata' => ! empty($existingLivenessMeta) ? $existingLivenessMeta : null,
+            'location_security_flags' => $existingLocationFlags,
         ];
-        if ($checkoutFacePath) {
-            $updatePayload['checkout_face_image_path'] = $checkoutFacePath;
-        }
         $attendance->update($updatePayload);
 
         $durationText = Attendance::formatMinutes($metrics['work_duration_minutes']);

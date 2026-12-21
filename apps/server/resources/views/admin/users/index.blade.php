@@ -62,6 +62,7 @@
                             <th class="px-6 py-4">Karyawan & Identitas</th>
                             <th class="px-6 py-4">Peran Akses</th>
                             <th class="px-6 py-4">Status Ikatan Kerja</th>
+                            <th class="px-6 py-4">Biometrik Wajah</th>
                             <th class="px-6 py-4">Hak Persetujuan</th>
                             <th class="px-6 py-4 text-right">Tindakan</th>
                         </tr>
@@ -110,6 +111,25 @@
                                     @endif
                                 </td>
                                 <td class="px-6 py-4">
+                                    @if ($user->hasRegisteredFace())
+                                        <div class="flex flex-col gap-1">
+                                            <span
+                                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 w-fit">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                                Terdaftar
+                                            </span>
+                                            <span class="text-[10px] font-mono text-slate-400">
+                                                {{ $user->face_registered_at?->format('d/m/Y H:i') }}
+                                            </span>
+                                        </div>
+                                    @else
+                                        <span
+                                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 w-fit">
+                                            Belum Terdaftar
+                                        </span>
+                                    @endif
+                                </td>
+                                <td class="px-6 py-4">
                                     @if ($user->can_approve_leaves)
                                         <span
                                             class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
@@ -134,6 +154,21 @@
                                                     d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                             </svg>
                                         </a>
+                                        @if ($user->hasRegisteredFace())
+                                            <form action="{{ route('admin.users.reset-face', $user) }}" method="POST"
+                                                onsubmit='return chronoConfirmForm(event, this, { title: "Reset Data Wajah", message: @json("Reset data biometrik wajah milik " . $user->name . "? Karyawan wajib mendaftarkan ulang wajah aslinya di aplikasi mobile sebelum dapat presensi kembali."), confirmText: "Ya, Reset Wajah" })'>
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit"
+                                                    class="p-2 rounded-xl text-slate-500 hover:text-amber-700 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition cursor-pointer"
+                                                    title="Reset Data Biometrik Wajah">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                    </svg>
+                                                </button>
+                                            </form>
+                                        @endif
                                         @if ($user->id !== auth()->id())
                                             <form action="{{ route('admin.users.destroy', $user) }}" method="POST"
                                                 onsubmit='return chronoConfirmForm(event, this, { title: "Hapus Karyawan", message: @json("Apakah Anda yakin ingin menghapus akun " . $user->name . "?"), confirmText: "Ya, Hapus" })'>
@@ -156,7 +191,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="px-6 py-16 text-center text-slate-400">
+                                <td colspan="6" class="px-6 py-16 text-center text-slate-400">
                                     <div
                                         class="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3 text-slate-400">
                                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
