@@ -17,6 +17,11 @@ Route::middleware('auth.api')->name('api.mobile.')->group(function () {
     Route::delete('/profile/photo', [MobileApiController::class, 'deleteProfilePhoto'])->name('profile.photo.delete');
     Route::put('/profile/password', [MobileApiController::class, 'updatePassword'])->name('profile.password');
 
+    // 1B. Biometrik Wajah & Liveness Detection (1 Akun = 1 Wajah)
+    Route::get('/face/status', [MobileApiController::class, 'faceStatus'])->name('face.status');
+    Route::post('/face/challenge', [MobileApiController::class, 'faceChallenge'])->name('face.challenge');
+    Route::post('/face/enroll', [MobileApiController::class, 'faceEnroll'])->name('face.enroll');
+
     // 2. Presensi GPS & Foto serta Riwayat Kehadiran (Attendances)
     Route::get('/attendance/today', [MobileApiController::class, 'attendanceToday'])->name('attendance.today');
     Route::post('/attendance/wfh', [MobileApiController::class, 'attendanceWfaCheckIn'])->name('attendance.wfh');

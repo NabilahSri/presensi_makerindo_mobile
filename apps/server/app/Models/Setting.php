@@ -39,7 +39,7 @@ class Setting extends Model
         }
 
         try {
-            $rows = self::whereIn('key', ['app_name', 'app_slogan', 'app_logo_path', 'office_name'])
+            $rows = self::whereIn('key', ['app_name', 'app_slogan', 'app_logo_path', 'office_name', 'mobile_api_base_url'])
                 ->pluck('value', 'key')
                 ->toArray();
         } catch (\Throwable $e) {
@@ -47,6 +47,7 @@ class Setting extends Model
         }
 
         $logoPath = ! empty($rows['app_logo_path']) ? $rows['app_logo_path'] : null;
+        $rawApiUrl = trim((string) ($rows['mobile_api_base_url'] ?? ''));
 
         return self::$brandCache = [
             'name' => ! empty($rows['app_name']) ? $rows['app_name'] : 'Presensi Makerindo',
@@ -54,6 +55,7 @@ class Setting extends Model
             'logo_path' => $logoPath,
             'logo_url' => $logoPath ? asset($logoPath) : null,
             'office_name' => ! empty($rows['office_name']) ? $rows['office_name'] : 'Kantor PT Makerindo Prima Solusi',
+            'api_base_url' => $rawApiUrl !== '' ? $rawApiUrl : null,
         ];
     }
 

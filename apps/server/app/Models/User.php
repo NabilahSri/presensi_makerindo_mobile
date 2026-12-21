@@ -16,7 +16,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
 
 #[Guarded([])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'face_embedding'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -50,6 +50,25 @@ class User extends Authenticatable
     public function tokens(): MorphMany
     {
         return $this->morphMany(PersonalAccessToken::class, 'tokenable');
+    }
+
+    public function faceVerificationChallenges(): HasMany
+    {
+        return $this->hasMany(FaceVerificationChallenge::class);
+    }
+
+    public function hasRegisteredFace(): bool
+    {
+        return ! empty($this->face_embedding) && $this->face_registered_at !== null;
+    }
+
+    public function getFaceReferencePhotoUrlAttribute(): ?string
+    {
+        if (empty($this->face_reference_photo_path)) {
+            return null;
+        }
+
+        return '/storage/'.ltrim($this->face_reference_photo_path, '/');
     }
 
     public function createToken(string $name = 'flutter-mobile-app', array $abilities = ['*']): object
@@ -121,6 +140,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'face_registered_at' => 'datetime',
             'password' => 'hashed',
         ];
     }

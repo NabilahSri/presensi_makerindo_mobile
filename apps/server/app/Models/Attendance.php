@@ -24,6 +24,14 @@ class Attendance extends Model
             'shortage_minutes' => 'integer',
             'overtime_minutes' => 'integer',
             'overtime_hours' => 'integer',
+            'face_match_score' => 'float',
+            'checkout_face_match_score' => 'float',
+            'liveness_verified' => 'boolean',
+            'checkout_liveness_verified' => 'boolean',
+            'liveness_metadata' => 'array',
+            'gps_accuracy' => 'float',
+            'checkout_gps_accuracy' => 'float',
+            'location_security_flags' => 'array',
         ];
     }
 
