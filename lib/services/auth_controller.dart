@@ -21,7 +21,8 @@ class AuthController extends ChangeNotifier {
 
   UserProfile? get user => _user;
   BrandSettings get brand => _brand;
-  bool get isAuthenticated => _user != null && api.token != null && api.token!.isNotEmpty;
+  bool get isAuthenticated =>
+      _user != null && api.token != null && api.token!.isNotEmpty;
   bool get isInitialized => _initialized;
   bool get isLoading => _loading;
   int get sessionVersion => _sessionVersion;
@@ -33,7 +34,11 @@ class AuthController extends ChangeNotifier {
     final cachedBrand = prefs.getString(_brandCacheKey);
     if (cachedBrand != null) {
       try {
-        _brand = BrandSettings.fromJson(jsonDecode(cachedBrand) as Map<String, dynamic>);
+        _brand = BrandSettings.fromJson(
+          jsonDecode(cachedBrand) as Map<String, dynamic>,
+        );
+        // Segera render logo & nama aplikasi dari cache pada Splash Screen tanpa menunggu jaringan
+        notifyListeners();
       } catch (_) {
         _brand = const BrandSettings();
       }
@@ -42,7 +47,9 @@ class AuthController extends ChangeNotifier {
     final cached = prefs.getString(_userCacheKey);
     if (cached != null && api.token != null && api.token!.isNotEmpty) {
       try {
-        final parsed = UserProfile.fromJson(jsonDecode(cached) as Map<String, dynamic>);
+        final parsed = UserProfile.fromJson(
+          jsonDecode(cached) as Map<String, dynamic>,
+        );
         _user = parsed.isAllowedInMobile ? parsed : null;
         if (_user == null) {
           await api.setToken(null);
@@ -58,24 +65,55 @@ class AuthController extends ChangeNotifier {
       refreshBranding().catchError((_) {}),
       if (isAuthenticated)
         refreshProfile().catchError((e) async {
-          if (e is ApiException && (e.statusCode == 401 || e.statusCode == 403)) {
+          if (e is ApiException &&
+              (e.statusCode == 401 || e.statusCode == 403)) {
             await clearSession();
           }
         }),
-    ]).timeout(
-      const Duration(seconds: 3),
-      onTimeout: () => <void>[],
-    );
+    ]).timeout(const Duration(seconds: 3), onTimeout: () => <void>[]);
 
     _initialized = true;
     notifyListeners();
   }
 
   Future<void> refreshBranding() async {
-    final fresh = await api.getBranding();
-    _brand = fresh;
+    var fresh = await api.getBranding();
+
+    // Sinkronisasi otomatis Server API dari pengaturan Web (hanya pindah bila URL baru terverifikasi aktif)
+    final remoteApiUrl = fresh.apiBaseUrl?.trim();
+    if (remoteApiUrl != null && remoteApiUrl.isNotEmpty) {
+      final normalizedRemote = ApiService.normalizeApiUrl(remoteApiUrl);
+      if (normalizedRemote.toLowerCase() != api.baseUrl.toLowerCase()) {
+        final probed = await api.probeBrandingAt(normalizedRemote);
+        if (probed != null) {
+          await api.setBaseUrl(normalizedRemote);
+          fresh = probed;
+        }
+      }
+    }
+
+    // Sinkronkan cache file logo lokal agar Splash Screen langsung menampilkan logo terbaru
+    final previousLogoUrl = _brand.logoUrl;
+    final previousLocalPath = _brand.localLogoPath;
+    String? resolvedLocalLogoPath;
+
+    if (fresh.logoUrl == null || fresh.logoUrl!.isEmpty) {
+      await api.clearCachedBrandLogo(previousLocalPath);
+      resolvedLocalLogoPath = null;
+    } else if (fresh.logoUrl == previousLogoUrl &&
+        previousLocalPath != null &&
+        previousLocalPath.isNotEmpty) {
+      resolvedLocalLogoPath = previousLocalPath;
+    } else {
+      resolvedLocalLogoPath = await api.cacheBrandLogo(fresh.logoUrl!);
+    }
+
+    _brand = fresh.copyWith(
+      localLogoPath: resolvedLocalLogoPath,
+      clearLocalLogoPath: resolvedLocalLogoPath == null,
+    );
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_brandCacheKey, jsonEncode(fresh.toJson()));
+    await prefs.setString(_brandCacheKey, jsonEncode(_brand.toJson()));
     notifyListeners();
   }
 

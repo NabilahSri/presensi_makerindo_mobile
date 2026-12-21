@@ -3,14 +3,18 @@ class BrandSettings {
   final String appSlogan;
   final String? logoPath;
   final String? logoUrl;
+  final String? localLogoPath;
   final String officeName;
+  final String? apiBaseUrl;
 
   const BrandSettings({
     this.appName = 'Presensi Makerindo',
     this.appSlogan = 'Sistem Presensi GPS & Foto Makerindo',
     this.logoPath,
     this.logoUrl,
+    this.localLogoPath,
     this.officeName = 'Kantor PT Makerindo Prima Solusi',
+    this.apiBaseUrl,
   });
 
   factory BrandSettings.fromJson(Map<String, dynamic>? json) {
@@ -19,7 +23,9 @@ class BrandSettings {
     final slogan = json['app_slogan']?.toString().trim() ?? '';
     final logoUrl = json['app_logo_url']?.toString().trim();
     final logoPath = json['app_logo_path']?.toString().trim();
+    final localLogoPath = json['local_logo_path']?.toString().trim();
     final office = json['office_name']?.toString().trim() ?? '';
+    final apiBaseUrl = json['api_base_url']?.toString().trim();
 
     return BrandSettings(
       appName: name.isNotEmpty ? name : 'Presensi Makerindo',
@@ -28,9 +34,38 @@ class BrandSettings {
           : 'Sistem Presensi GPS & Foto Makerindo',
       logoPath: (logoPath != null && logoPath.isNotEmpty) ? logoPath : null,
       logoUrl: (logoUrl != null && logoUrl.isNotEmpty) ? logoUrl : null,
+      localLogoPath: (localLogoPath != null && localLogoPath.isNotEmpty)
+          ? localLogoPath
+          : null,
       officeName: office.isNotEmpty
           ? office
           : 'Kantor PT Makerindo Prima Solusi',
+      apiBaseUrl: (apiBaseUrl != null && apiBaseUrl.isNotEmpty)
+          ? apiBaseUrl
+          : null,
+    );
+  }
+
+  BrandSettings copyWith({
+    String? appName,
+    String? appSlogan,
+    String? logoPath,
+    String? logoUrl,
+    String? localLogoPath,
+    bool clearLocalLogoPath = false,
+    String? officeName,
+    String? apiBaseUrl,
+  }) {
+    return BrandSettings(
+      appName: appName ?? this.appName,
+      appSlogan: appSlogan ?? this.appSlogan,
+      logoPath: logoPath ?? this.logoPath,
+      logoUrl: logoUrl ?? this.logoUrl,
+      localLogoPath: clearLocalLogoPath
+          ? null
+          : (localLogoPath ?? this.localLogoPath),
+      officeName: officeName ?? this.officeName,
+      apiBaseUrl: apiBaseUrl ?? this.apiBaseUrl,
     );
   }
 
@@ -39,7 +74,9 @@ class BrandSettings {
     'app_slogan': appSlogan,
     'app_logo_path': logoPath,
     'app_logo_url': logoUrl,
+    'local_logo_path': localLogoPath,
     'office_name': officeName,
+    'api_base_url': apiBaseUrl,
   };
 }
 
@@ -78,6 +115,10 @@ class UserProfile {
   final String email;
   final String? profilePhotoPath;
   final String? profilePhotoUrl;
+  final bool hasRegisteredFace;
+  final String? faceRegisteredAt;
+  final String? faceReferencePhotoUrl;
+  final String? faceModelVersion;
   final String employmentType; // KARTAP, PKWT, INTERN
   final bool canApproveLeaves;
   final bool isAttendanceRequired;
@@ -91,6 +132,10 @@ class UserProfile {
     required this.email,
     this.profilePhotoPath,
     this.profilePhotoUrl,
+    this.hasRegisteredFace = false,
+    this.faceRegisteredAt,
+    this.faceReferencePhotoUrl,
+    this.faceModelVersion,
     required this.employmentType,
     required this.canApproveLeaves,
     required this.isAttendanceRequired,
@@ -155,6 +200,9 @@ class UserProfile {
 
     final photoPath = json['profile_photo_path']?.toString().trim();
     final photoUrl = json['profile_photo_url']?.toString().trim();
+    final faceRegAt = json['face_registered_at']?.toString().trim();
+    final faceRefUrl = json['face_reference_photo_url']?.toString().trim();
+    final faceModel = json['face_model_version']?.toString().trim();
 
     return UserProfile(
       id: json['id']?.toString() ?? '',
@@ -165,6 +213,16 @@ class UserProfile {
           : null,
       profilePhotoUrl: (photoUrl != null && photoUrl.isNotEmpty)
           ? photoUrl
+          : null,
+      hasRegisteredFace: json['has_registered_face'] == true,
+      faceRegisteredAt: (faceRegAt != null && faceRegAt.isNotEmpty)
+          ? faceRegAt
+          : null,
+      faceReferencePhotoUrl: (faceRefUrl != null && faceRefUrl.isNotEmpty)
+          ? faceRefUrl
+          : null,
+      faceModelVersion: (faceModel != null && faceModel.isNotEmpty)
+          ? faceModel
           : null,
       employmentType: empType,
       canApproveLeaves: canApprove,
@@ -184,6 +242,10 @@ class UserProfile {
     'email': email,
     'profile_photo_path': profilePhotoPath,
     'profile_photo_url': profilePhotoUrl,
+    'has_registered_face': hasRegisteredFace,
+    'face_registered_at': faceRegisteredAt,
+    'face_reference_photo_url': faceReferencePhotoUrl,
+    'face_model_version': faceModelVersion,
     'employment_type': employmentType,
     'can_approve_leaves': canApproveLeaves,
     'is_attendance_required': isAttendanceRequired,
@@ -211,6 +273,10 @@ class AttendanceRecord {
   final double? longitude;
   final String? faceImagePath;
   final String? faceImageUrl;
+  final double? faceMatchScore;
+  final bool livenessVerified;
+  final double? checkoutFaceMatchScore;
+  final bool checkoutLivenessVerified;
 
   const AttendanceRecord({
     required this.id,
@@ -230,6 +296,10 @@ class AttendanceRecord {
     this.longitude,
     this.faceImagePath,
     this.faceImageUrl,
+    this.faceMatchScore,
+    this.livenessVerified = false,
+    this.checkoutFaceMatchScore,
+    this.checkoutLivenessVerified = false,
   });
 
   static String formatMinutes(int minutes) {
@@ -265,6 +335,14 @@ class AttendanceRecord {
           : null,
       faceImagePath: json['face_image_path']?.toString(),
       faceImageUrl: json['face_image_url']?.toString(),
+      faceMatchScore: json['face_match_score'] != null
+          ? _toDouble(json['face_match_score'])
+          : null,
+      livenessVerified: json['liveness_verified'] == true,
+      checkoutFaceMatchScore: json['checkout_face_match_score'] != null
+          ? _toDouble(json['checkout_face_match_score'])
+          : null,
+      checkoutLivenessVerified: json['checkout_liveness_verified'] == true,
     );
   }
 
@@ -337,6 +415,13 @@ class AttendanceTodayData {
   final int izinMinLeadDays;
   final int cutiMinLeadDays;
   final bool sakitAutoApprove;
+  final bool hasRegisteredFace;
+  final String? faceRegisteredAt;
+  final bool faceRecognitionEnabled;
+  final bool faceLivenessRequired;
+  final double faceMatchThreshold;
+  final bool antiFakeGpsEnabled;
+  final int maxGpsAccuracyMeters;
 
   const AttendanceTodayData({
     required this.date,
@@ -372,6 +457,13 @@ class AttendanceTodayData {
     this.izinMinLeadDays = 1,
     this.cutiMinLeadDays = 7,
     this.sakitAutoApprove = true,
+    this.hasRegisteredFace = false,
+    this.faceRegisteredAt,
+    this.faceRecognitionEnabled = true,
+    this.faceLivenessRequired = true,
+    this.faceMatchThreshold = 0.75,
+    this.antiFakeGpsEnabled = true,
+    this.maxGpsAccuracyMeters = 150,
   });
 
   factory AttendanceTodayData.fromJson(Map<String, dynamic> json) {
@@ -396,6 +488,10 @@ class AttendanceTodayData {
     final rawLeaveDetail = json['today_leave_detail'];
     final leaveDetail = rawLeaveDetail is Map
         ? Map<String, dynamic>.from(rawLeaveDetail)
+        : <String, dynamic>{};
+    final rawFaceVerification = json['face_verification'];
+    final faceVer = rawFaceVerification is Map
+        ? Map<String, dynamic>.from(rawFaceVerification)
         : <String, dynamic>{};
     final hasCheckedIn = json['has_checked_in'] == true;
     final hasApprovedWfa = json['has_approved_wfa_today'] == true;
@@ -447,6 +543,71 @@ class AttendanceTodayData {
           ? _toInt(policy['cuti_min_lead_days'])
           : 7,
       sakitAutoApprove: policy['sakit_auto_approve'] != false,
+      hasRegisteredFace: faceVer['has_registered_face'] == true,
+      faceRegisteredAt: faceVer['face_registered_at']?.toString(),
+      faceRecognitionEnabled:
+          (faceVer['face_recognition_enabled'] ??
+              policy['face_recognition_enabled']) !=
+          false,
+      faceLivenessRequired:
+          (faceVer['face_liveness_required'] ??
+              policy['face_liveness_required']) !=
+          false,
+      faceMatchThreshold:
+          _toDouble(
+                faceVer['face_match_threshold'] ??
+                    policy['face_match_threshold'],
+              ) >
+              0
+          ? _toDouble(
+              faceVer['face_match_threshold'] ?? policy['face_match_threshold'],
+            )
+          : 0.75,
+      antiFakeGpsEnabled:
+          (faceVer['anti_fake_gps_enabled'] ??
+              policy['anti_fake_gps_enabled']) !=
+          false,
+      maxGpsAccuracyMeters:
+          _toInt(
+                faceVer['max_gps_accuracy_meters'] ??
+                    policy['max_gps_accuracy_meters'],
+              ) >
+              0
+          ? _toInt(
+              faceVer['max_gps_accuracy_meters'] ??
+                  policy['max_gps_accuracy_meters'],
+            )
+          : 150,
+    );
+  }
+}
+
+class FaceChallengeSession {
+  final String token;
+  final String purpose;
+  final List<String> challenges;
+  final String expiresAt;
+  final int ttlSeconds;
+
+  const FaceChallengeSession({
+    required this.token,
+    required this.purpose,
+    required this.challenges,
+    required this.expiresAt,
+    required this.ttlSeconds,
+  });
+
+  factory FaceChallengeSession.fromJson(Map<String, dynamic> json) {
+    return FaceChallengeSession(
+      token: json['token']?.toString() ?? '',
+      purpose: json['purpose']?.toString() ?? 'CHECK_IN',
+      challenges: (json['challenges'] as List<dynamic>? ?? [])
+          .map((e) => e.toString().toUpperCase())
+          .toList(),
+      expiresAt: json['expires_at']?.toString() ?? '',
+      ttlSeconds: _toInt(json['ttl_seconds']) > 0
+          ? _toInt(json['ttl_seconds'])
+          : 180,
     );
   }
 }
